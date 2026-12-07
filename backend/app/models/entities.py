@@ -1,0 +1,113 @@
+﻿from datetime import datetime
+
+from sqlalchemy import (
+    Column, Integer, String, Date, DateTime, ForeignKey,
+    Numeric, Boolean, UniqueConstraint, Index
+)
+from sqlalchemy.orm import relationship
+
+from app.core.database import Base
+
+
+class Warehouse(Base):
+    __tablename__ = "warehouses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(20), unique=True, nullable=False)
+    name = Column(String(120), nullable=False)
+    city = Column(String(100), nullable=False)
+    state = Column(String(100), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class Supplier(Base):
+    __tablename__ = "suppliers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(20), unique=True, nullable=False)
+    name = Column(String(150), nullable=False)
+    lead_time_days = Column(Integer, nullable=False)
+    reliability_score = Column(Numeric(5, 2), nullable=False)
+    contact_email = Column(String(150))
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    id = Column(Integer, primary_key=True, index=True)
+    sku = Column(String(30), unique=True, nullable=False)
+    name = Column(String(150), nullable=False)
+    category = Column(String(80), nullable=False)
+    unit_cost = Column(Numeric(12, 2), nullable=False)
+    selling_price = Column(Numeric(12, 2), nullable=False)
+    reorder_point = Column(Integer, nullable=False)
+    safety_stock = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class Inventory(Base):
+    __tablename__ = "inventory"
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    quantity_on_hand = Column(Integer, nullable=False)
+    quantity_reserved = Column(Integer, default=0, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("product_id", "warehouse_id", name="uq_inventory_product_warehouse"),
+    )
+
+
+class DailySale(Base):
+    __tablename__ = "daily_sales"
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    sale_date = Column(Date, nullable=False)
+    quantity_sold = Column(Integer, nullable=False)
+    revenue = Column(Numeric(14, 2), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("product_id", "warehouse_id", "sale_date", name="uq_daily_sale"),
+        Index("ix_daily_sales_date", "sale_date"),
+    )
+
+
+class PurchaseOrder(Base):
+    __tablename__ = "purchase_orders"
+
+    id = Column(Integer, primary_key=True, index=True)
+    po_number = Column(String(40), unique=True, nullable=False)
+    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    order_date = Column(Date, nullable=False)
+    expected_delivery_date = Column(Date, nullable=False)
+    ordered_quantity = Column(Integer, nullable=False)
+    unit_cost = Column(Numeric(12, 2), nullable=False)
+    status = Column(String(30), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class Shipment(Base):
+    __tablename__ = "shipments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    purchase_order_id = Column(
+        Integer,
+        ForeignKey("purchase_orders.id"),
+        unique=True,
+        nullable=False,
+    )
+    carrier = Column(String(100), nullable=False)
+    tracking_reference = Column(String(80), unique=True, nullable=False)
+    shipped_date = Column(Date, nullable=False)
+    expected_delivery_date = Column(Date, nullable=False)
+    actual_delivery_date = Column(Date, nullable=True)
+    status = Column(String(30), nullable=False)
+    delay_days = Column(Integer, default=0, nullable=False)
+    is_disrupted = Column(Boolean, default=False, nullable=False)

@@ -1,0 +1,58 @@
+﻿from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
+from app.core.database import check_database_connection
+from app.api.inventory import router as inventory_router
+
+
+app = FastAPI(
+    title=settings.app_name,
+    version=settings.app_version,
+    description=(
+        "AI-powered supply chain disruption and "
+        "replenishment decision-support copilot."
+    ),
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[settings.frontend_url],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(inventory_router)
+
+
+@app.get("/")
+def root():
+    return {
+        "application": settings.app_name,
+        "version": settings.app_version,
+        "status": "running",
+    }
+
+
+@app.get("/api/v1/health")
+def health():
+    return {
+        "status": "healthy",
+        "service": "SupplyChain Sentinel API",
+    }
+
+
+@app.get("/api/v1/health/database")
+def database_health():
+    try:
+        check_database_connection()
+        return {
+            "status": "healthy",
+            "database": "connected",
+        }
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection failed",
+        ) from exc
