@@ -1,12 +1,15 @@
-﻿from fastapi import FastAPI, HTTPException
+﻿
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.database import check_database_connection
+
 from app.api.inventory import router as inventory_router
 from app.api.shipments import router as shipments_router
 from app.api.impact import router as impact_router
 from app.api.replenishment import router as replenishment_router
+from app.api.suppliers import router as suppliers_router
 
 
 app = FastAPI(
@@ -30,6 +33,7 @@ app.include_router(inventory_router)
 app.include_router(shipments_router)
 app.include_router(impact_router)
 app.include_router(replenishment_router)
+app.include_router(suppliers_router)
 
 
 @app.get("/")

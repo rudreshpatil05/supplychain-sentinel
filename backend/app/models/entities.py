@@ -111,3 +111,73 @@ class Shipment(Base):
     status = Column(String(30), nullable=False)
     delay_days = Column(Integer, default=0, nullable=False)
     is_disrupted = Column(Boolean, default=False, nullable=False)
+
+
+class ProductSupplier(Base):
+    """
+    Stores the suppliers eligible to supply each product.
+
+    A product can have multiple suppliers, and a supplier
+    can supply multiple products.
+    """
+
+    __tablename__ = "product_suppliers"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    product_id = Column(
+        Integer,
+        ForeignKey("products.id"),
+        nullable=False,
+    )
+
+    supplier_id = Column(
+        Integer,
+        ForeignKey("suppliers.id"),
+        nullable=False,
+    )
+
+    # Supplier-specific purchase price for this product.
+    unit_cost = Column(Numeric(12, 2), nullable=False)
+
+    # Supplier's lead time for this particular product.
+    lead_time_days = Column(Integer, nullable=False)
+
+    # Minimum quantity accepted for an order.
+    minimum_order_quantity = Column(
+        Integer,
+        default=1,
+        nullable=False,
+    )
+
+    # Indicates whether this is the preferred supplier.
+    is_preferred = Column(
+        Boolean,
+        default=False,
+        nullable=False,
+    )
+
+    # Inactive mappings are excluded from recommendations.
+    is_active = Column(
+        Boolean,
+        default=True,
+        nullable=False,
+    )
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        nullable=False,
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "product_id",
+            "supplier_id",
+            name="uq_product_supplier",
+        ),
+        Index(
+            "ix_product_suppliers_supplier_id",
+            "supplier_id",
+        ),
+    )

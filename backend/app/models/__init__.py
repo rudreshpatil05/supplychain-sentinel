@@ -1,4 +1,5 @@
-﻿from app.models.entities import (
+﻿
+from app.models.entities import (
     Warehouse,
     Supplier,
     Product,
@@ -6,6 +7,7 @@
     DailySale,
     PurchaseOrder,
     Shipment,
+    ProductSupplier,
 )
 
 __all__ = [
@@ -16,4 +18,5 @@ __all__ = [
     "DailySale",
     "PurchaseOrder",
     "Shipment",
+    "ProductSupplier",
 ]
