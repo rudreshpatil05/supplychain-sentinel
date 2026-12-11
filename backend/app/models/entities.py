@@ -1,4 +1,4 @@
-﻿from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import (
     Column, Integer, String, Date, DateTime, ForeignKey,
@@ -8,6 +8,17 @@ from sqlalchemy.orm import relationship
 
 from app.core.database import Base
 
+from app.core.database import Base
+
+
+def utcnow_naive():
+    """
+    Return the current UTC time as a naive datetime.
+
+    Keeps compatibility with existing DateTime columns
+    that store UTC timestamps without timezone information.
+    """
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 class Warehouse(Base):
     __tablename__ = "warehouses"
@@ -17,7 +28,7 @@ class Warehouse(Base):
     name = Column(String(120), nullable=False)
     city = Column(String(100), nullable=False)
     state = Column(String(100), nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False)
 
 
 class Supplier(Base):
@@ -29,7 +40,7 @@ class Supplier(Base):
     lead_time_days = Column(Integer, nullable=False)
     reliability_score = Column(Numeric(5, 2), nullable=False)
     contact_email = Column(String(150))
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False)
 
 
 class Product(Base):
@@ -43,7 +54,7 @@ class Product(Base):
     selling_price = Column(Numeric(12, 2), nullable=False)
     reorder_point = Column(Integer, nullable=False)
     safety_stock = Column(Integer, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False)
 
 
 class Inventory(Base):
@@ -54,7 +65,7 @@ class Inventory(Base):
     warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
     quantity_on_hand = Column(Integer, nullable=False)
     quantity_reserved = Column(Integer, default=0, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow_naive, nullable=False)
 
     __table_args__ = (
         UniqueConstraint("product_id", "warehouse_id", name="uq_inventory_product_warehouse"),
@@ -90,7 +101,7 @@ class PurchaseOrder(Base):
     ordered_quantity = Column(Integer, nullable=False)
     unit_cost = Column(Numeric(12, 2), nullable=False)
     status = Column(String(30), nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utcnow_naive, nullable=False)
 
 
 class Shipment(Base):
@@ -166,7 +177,7 @@ class ProductSupplier(Base):
 
     created_at = Column(
         DateTime,
-        default=datetime.utcnow,
+        default=utcnow_naive,
         nullable=False,
     )
 

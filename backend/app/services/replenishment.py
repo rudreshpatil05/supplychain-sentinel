@@ -1,4 +1,4 @@
-﻿import math
+import math
 from datetime import date
 
 from sqlalchemy import func
@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Product, PurchaseOrder, Supplier
 from app.services.inventory_risk import calculate_inventory_risks
+from app.services.demand_anomaly import detect_demand_anomalies
 from app.services.supplier_ranking import rank_suppliers_for_product
 
 
@@ -79,6 +80,20 @@ def calculate_replenishment_recommendations(
         db,
         period_days=period_days,
     )
+
+    # Detect demand anomalies once, then index demand spikes
+    # by product and warehouse for efficient lookup.
+    demand_anomaly_result = detect_demand_anomalies(
+        db=db,
+        recent_days=7,
+        baseline_days=28,
+    )
+
+    demand_spikes_by_location = {
+        (anomaly["product_id"], anomaly["warehouse_id"]): anomaly
+        for anomaly in demand_anomaly_result["data"]
+        if anomaly["direction"] == "Increase"
+    }
 
     average_supplier_lead_time = (
         db.query(func.avg(Supplier.lead_time_days)).scalar()
@@ -267,7 +282,26 @@ def calculate_replenishment_recommendations(
             available_stock + dependable_incoming
         )
 
-        average_daily_demand = item["average_daily_demand"]
+        baseline_average_daily_demand = float(
+            item["average_daily_demand"]
+        )
+
+        demand_anomaly = demand_spikes_by_location.get(key)
+
+        # Demand drops do not reduce the replenishment estimate.
+        # For demand spikes, use the higher of the 30-day average
+        # and the recent 7-day average.
+        average_daily_demand = baseline_average_daily_demand
+
+        if demand_anomaly is not None:
+            average_daily_demand = max(
+                baseline_average_daily_demand,
+                float(demand_anomaly["recent_daily_demand"]),
+            )
+
+        demand_adjustment_applied = (
+            average_daily_demand > baseline_average_daily_demand
+        )
 
         target_stock = math.ceil(
             (
@@ -353,6 +387,14 @@ def calculate_replenishment_recommendations(
                 "additional replenishment is recommended."
             )
 
+        if demand_adjustment_applied:
+            reason += (
+                f" Demand spike detected: replenishment demand was "
+                f"adjusted from {baseline_average_daily_demand:.2f} "
+                f"to {average_daily_demand:.2f} units per day using "
+                f"the recent 7-day average."
+            )
+
         estimated_order_cost = round(
             recommended_quantity * unit_cost,
             2,
@@ -386,7 +428,30 @@ def calculate_replenishment_recommendations(
                 "planning_inventory_position": (
                     planning_inventory_position
                 ),
-                "average_daily_demand": average_daily_demand,
+                "average_daily_demand": round(
+                    average_daily_demand, 2
+                ),
+                "baseline_average_daily_demand": round(
+                    baseline_average_daily_demand, 2
+                ),
+                "demand_adjustment_applied": (
+                    demand_adjustment_applied
+                ),
+                "demand_anomaly": (
+                    {
+                        "anomaly_type": demand_anomaly["anomaly_type"],
+                        "severity": demand_anomaly["severity"],
+                        "recent_daily_demand": (
+                            demand_anomaly["recent_daily_demand"]
+                        ),
+                        "change_percentage": (
+                            demand_anomaly["change_percentage"]
+                        ),
+                        "reason": demand_anomaly["reason"],
+                    }
+                    if demand_anomaly is not None
+                    else None
+                ),
                 "estimated_supplier_lead_time_days": (
                     estimated_lead_time_days
                 ),
