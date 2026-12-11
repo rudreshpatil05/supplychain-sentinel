@@ -1,0 +1,270 @@
+﻿export type RiskLevel = "Critical" | "High" | "Medium" | "Low";
+export type Severity = "Critical" | "High" | "Medium" | "Low" | "None" | "Unknown";
+export type Priority = "Critical" | "High" | "Medium" | "Low";
+
+export interface InventoryRisk {
+  product_id: number;
+  sku: string;
+  product_name: string;
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_city: string;
+  quantity_on_hand: number;
+  quantity_reserved: number;
+  available_stock: number;
+  reorder_point: number;
+  safety_stock: number;
+  units_sold_in_period: number;
+  period_days: number;
+  average_daily_demand: number;
+  days_of_cover: number | null;
+  risk_level: RiskLevel;
+  risk_reason: string;
+}
+
+export interface InventoryResponse {
+  total_records: number;
+  risk_summary: {
+    critical: number;
+    high: number;
+    medium: number;
+    low: number;
+  };
+  data: InventoryRisk[];
+}
+
+export interface ShipmentDisruption {
+  shipment_id: number;
+  tracking_reference: string;
+  carrier: string;
+  shipment_state: string;
+  is_disrupted: boolean;
+  delay_days: number;
+  severity: Severity;
+  expected_delivery_date: string | null;
+  actual_delivery_date: string | null;
+  purchase_order: {
+    id: number;
+    po_number: string;
+    ordered_quantity: number;
+    status: string;
+  };
+  product: {
+    id: number;
+    sku: string;
+    name: string;
+  };
+  supplier: {
+    id: number;
+    code: string;
+    name: string;
+    reliability_score: number;
+  };
+  warehouse: {
+    id: number;
+    code: string;
+    city: string;
+  };
+  inventory_impact: {
+    available_stock: number | null;
+    average_daily_demand: number | null;
+    days_of_cover: number | null;
+  };
+}
+
+export interface ShipmentResponse {
+  total_shipments: number;
+  disrupted_shipments: number;
+  on_time_or_in_transit: number;
+  severity_summary: {
+    critical: number;
+    high: number;
+    medium: number;
+    none: number;
+  };
+  data: ShipmentDisruption[];
+}
+
+export interface ShipmentImpact {
+  shipment_id: number;
+  tracking_reference: string;
+  carrier: string;
+  delay_days: number;
+  severity: Severity;
+  expected_delivery_date: string | null;
+  purchase_order: Record<string, unknown>;
+  product: Record<string, unknown>;
+  supplier: Record<string, unknown>;
+  warehouse: Record<string, unknown>;
+  inventory_impact_level: Severity;
+  inventory_impact: {
+    available_stock: number | null;
+    average_daily_demand: number | null;
+    current_days_of_cover: number | null;
+    scenario_additional_delay_days: number;
+    projected_stock_after_scenario: number | null;
+    estimated_remaining_days_of_cover: number | null;
+  };
+  impact_reason: string;
+}
+
+export interface ImpactResponse {
+  total_delayed_shipments_analyzed: number;
+  impact_summary: {
+    critical: number;
+    high: number;
+    medium: number;
+    low: number;
+    unknown: number;
+  };
+  scenario_assumption: string;
+  data: ShipmentImpact[];
+}
+
+export interface SupplierCandidate {
+  supplier_id: number;
+  supplier_code: string;
+  supplier_name: string;
+  rank: number;
+  ranking_score: number;
+  unit_cost: number;
+  lead_time_days: number;
+  minimum_order_quantity: number;
+  is_preferred: boolean;
+  delivery_performance: {
+    completed_deliveries: number;
+    on_time_delivery_rate: number;
+    average_delay_days: number;
+    overdue_open_shipments: number;
+    baseline_reliability_score: number;
+    adjusted_reliability_estimate: number;
+    evidence_confidence: number;
+    evidence_level: string;
+  };
+  warnings: string[];
+}
+
+export interface ReplenishmentRecommendation {
+  product_id: number;
+  sku: string;
+  product_name: string;
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_city: string;
+  priority: Priority;
+  current_risk_level: RiskLevel;
+  available_stock: number;
+  incoming_stock: {
+    ordered: number;
+    in_transit: number;
+    delayed: number;
+    overdue_unconfirmed: number;
+    total_outstanding: number;
+    dependable_incoming: number;
+  };
+  planning_inventory_position: number;
+  average_daily_demand: number;
+  baseline_average_daily_demand: number;
+  demand_adjustment_applied: boolean;
+  demand_anomaly: Record<string, unknown> | null;
+  estimated_supplier_lead_time_days: number;
+  review_period_days: number;
+  projected_days_of_cover: number | null;
+  target_stock: number;
+  raw_recommended_quantity: number;
+  minimum_order_quantity: number;
+  moq_applied: boolean;
+  moq_adjustment_quantity: number;
+  recommended_quantity: number;
+  unit_cost: number;
+  estimated_order_cost: number;
+  selected_supplier: SupplierCandidate | null;
+  alternative_suppliers: SupplierCandidate[];
+  supplier_selection_status: string;
+  supplier_selection_method: string;
+  reason: string;
+}
+
+export interface ReplenishmentResponse {
+  period_days: number;
+  review_period_days: number;
+  estimated_supplier_lead_time_days: number;
+  lead_time_method: string;
+  total_recommendations: number;
+  mapped_supplier_recommendations: number;
+  fallback_supplier_recommendations: number;
+  priority_summary: {
+    critical: number;
+    high: number;
+    medium: number;
+  };
+  total_estimated_order_cost: number;
+  scenario_notes: string[];
+  data: ReplenishmentRecommendation[];
+}
+
+export interface SupplierPerformance {
+  supplier_id: number;
+  supplier_code: string;
+  supplier_name: string;
+  baseline_reliability_score: number;
+  total_purchase_orders: number;
+  orders_without_shipment: number;
+  completed_deliveries: number;
+  on_time_deliveries: number;
+  late_deliveries: number;
+  on_time_delivery_rate: number;
+  average_delay_days: number;
+  open_shipments: number;
+  overdue_open_shipments: number;
+  evidence_level: string;
+}
+
+export interface SupplierResponse {
+  total_suppliers: number;
+  suppliers_with_orders: number;
+  suppliers_with_completed_deliveries: number;
+  total_completed_deliveries: number;
+  total_overdue_open_shipments: number;
+  data: SupplierPerformance[];
+}
+
+export interface DemandAnomaly {
+  product_id: number;
+  sku: string;
+  product_name: string;
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_city: string;
+  anomaly_type: string;
+  direction: "Increase" | "Decrease";
+  severity: Severity;
+  baseline_period_days: number;
+  recent_period_days: number;
+  baseline_units_sold: number;
+  recent_units_sold: number;
+  baseline_daily_demand: number;
+  recent_daily_demand: number;
+  change_percentage: number;
+  absolute_daily_change: number;
+  reason: string;
+}
+
+export interface DemandResponse {
+  baseline_period_days: number;
+  recent_period_days: number;
+  change_threshold_percentage: number;
+  minimum_daily_change: number;
+  minimum_baseline_units: number;
+  total_product_warehouse_pairs_analyzed: number;
+  excluded_low_baseline_count: number;
+  total_anomalies: number;
+  anomaly_summary: {
+    demand_spikes: number;
+    demand_drops: number;
+    critical: number;
+    high: number;
+    medium: number;
+  };
+  data: DemandAnomaly[];
+}
