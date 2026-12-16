@@ -6,6 +6,7 @@ import {
   useEffect,
   useState,
 } from "react";
+
 import {
   Activity,
   AlertTriangle,
@@ -28,7 +29,10 @@ import {
   Zap,
 } from "lucide-react";
 
-
+import InventoryWorkspace from "./components/InventoryWorkspace";
+import ShipmentsWorkspace from "./components/ShipmentsWorkspace";
+import ReplenishmentWorkspace from "./components/ReplenishmentWorkspace";
+import SuppliersWorkspace from "./components/SuppliersWorkspace";
 
 import {
   getDemandAnomalies,
@@ -49,9 +53,15 @@ import type {
 } from "./types/api";
 
 import "./App.css";
+
 const InventoryRiskChart = lazy(
   () => import("./components/InventoryRiskChart"),
 );
+
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
+
 interface DashboardData {
   inventory?: InventoryResponse;
   shipments?: ShipmentResponse;
@@ -85,7 +95,11 @@ function formatNumber(value: number): string {
 }
 
 function formatDays(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
+  if (
+    value === null ||
+    value === undefined ||
+    !Number.isFinite(value)
+  ) {
     return "—";
   }
 
@@ -126,7 +140,9 @@ function SectionHeading({
         {description && <p>{description}</p>}
       </div>
 
-      {action && <span className="section-action">{action}</span>}
+      {action && (
+        <span className="section-action">{action}</span>
+      )}
     </div>
   );
 }
@@ -135,7 +151,9 @@ function ModuleError({ message }: { message?: string }) {
   return (
     <div className="module-error">
       <AlertTriangle size={17} />
-      <span>{message ?? "No data available for this module."}</span>
+      <span>
+        {message ?? "No data available for this module."}
+      </span>
     </div>
   );
 }
@@ -218,6 +236,7 @@ async function fetchDashboardData(): Promise<DashboardFetchResult> {
 
 function App() {
   const [data, setData] = useState<DashboardData>({});
+
   const [errors, setErrors] = useState<
     Partial<Record<ModuleKey, string>>
   >({});
@@ -253,12 +272,13 @@ function App() {
       const result = await fetchDashboardData();
       applyDashboardData(result);
     } catch (error) {
-      setErrors({
+      setErrors((previousErrors) => ({
+        ...previousErrors,
         inventory:
           error instanceof Error
             ? error.message
             : "Unable to refresh dashboard data.",
-      });
+      }));
 
       setRefreshing(false);
     }
@@ -318,16 +338,27 @@ function App() {
   // KPI CALCULATIONS
   // ------------------------------------------------
 
-  const criticalInventory = inventory?.risk_summary.critical ?? 0;
-  const highInventory = inventory?.risk_summary.high ?? 0;
+  const criticalInventory =
+    inventory?.risk_summary.critical ?? 0;
 
-  const delayedShipments = shipments?.disrupted_shipments ?? 0;
-  const criticalImpact = impact?.impact_summary.critical ?? 0;
+  const highInventory =
+    inventory?.risk_summary.high ?? 0;
+
+  const delayedShipments =
+    shipments?.disrupted_shipments ?? 0;
+
+  const criticalImpact =
+    impact?.impact_summary.critical ?? 0;
 
   const totalOrderCost =
     replenishment?.total_estimated_order_cost ?? 0;
 
-  const anomalyCount = demand?.total_anomalies ?? 0;
+  const anomalyCount =
+    demand?.total_anomalies ?? 0;
+
+  const highSeverityAnomalies =
+    (demand?.anomaly_summary.critical ?? 0) +
+    (demand?.anomaly_summary.high ?? 0);
 
   const hasAnyData = Object.keys(data).length > 0;
 
@@ -448,7 +479,7 @@ function App() {
           <div className="topbar-actions">
             <div className="environment-tag">
               <span />
-              LIVE DATA
+              API CONNECTED
             </div>
 
             <button
@@ -485,12 +516,16 @@ function App() {
                 SUPPLY CHAIN INTELLIGENCE
               </div>
 
-              <h1>{activePage === "Overview" ? "Control Tower" : activePage}</h1>
+              <h1>
+                {activePage === "Overview"
+                  ? "Control Tower"
+                  : activePage}
+              </h1>
 
               <p>
                 {activePage === "Overview"
                   ? "Monitor operational risks, anticipate disruptions, and make smarter replenishment decisions."
-                  : `Review live ${activePage.toLowerCase()} signals and supporting operational data.`}
+                  : `Review ${activePage.toLowerCase()} signals and supporting operational data.`}
               </p>
             </div>
 
@@ -565,363 +600,732 @@ function App() {
 
           {/* KPI CARDS */}
 
-          {(activePage === "Overview") && (
-<section className="kpi-grid">
-            {/* INVENTORY KPI */}
+          {activePage === "Overview" && (
+            <section className="kpi-grid">
+              <article className="kpi-card">
+                <div className="kpi-topline">
+                  <span className="kpi-icon icon-red">
+                    <AlertTriangle size={19} />
+                  </span>
 
-            <article className="kpi-card">
-              <div className="kpi-topline">
-                <span className="kpi-icon icon-red">
-                  <AlertTriangle size={19} />
-                </span>
+                  <span className="kpi-trend negative">
+                    <ArrowUpRight size={14} />
+                    Needs attention
+                  </span>
+                </div>
 
-                <span className="kpi-trend negative">
-                  <ArrowUpRight size={14} />
-                  Needs attention
-                </span>
-              </div>
+                <div className="kpi-label">
+                  Critical inventory risks
+                </div>
 
-              <div className="kpi-label">
-                Critical inventory risks
-              </div>
+                <div className="kpi-value">
+                  {loading && !inventory
+                    ? "—"
+                    : formatNumber(criticalInventory)}
+                </div>
 
-              <div className="kpi-value">
-                {loading && !inventory
-                  ? "—"
-                  : formatNumber(criticalInventory)}
-              </div>
+                <div className="kpi-foot">
+                  <span className="foot-emphasis">
+                    {highInventory} high risk
+                  </span>
 
-              <div className="kpi-foot">
-                <span className="foot-emphasis">
-                  {highInventory} high risk
-                </span>
+                  <span>
+                    of {inventory?.total_records ?? "—"} stock records
+                  </span>
+                </div>
+              </article>
 
-                <span>
-                  of {inventory?.total_records ?? "—"} stock records
-                </span>
-              </div>
-            </article>
+              <article className="kpi-card">
+                <div className="kpi-topline">
+                  <span className="kpi-icon icon-orange">
+                    <Truck size={19} />
+                  </span>
 
-            {/* SHIPMENT KPI */}
+                  <span className="kpi-trend negative">
+                    <ArrowUpRight size={14} />
+                    Shipment alerts
+                  </span>
+                </div>
 
-            <article className="kpi-card">
-              <div className="kpi-topline">
-                <span className="kpi-icon icon-orange">
-                  <Truck size={19} />
-                </span>
+                <div className="kpi-label">
+                  Disrupted shipments
+                </div>
 
-                <span className="kpi-trend negative">
-                  <ArrowUpRight size={14} />
-                  Shipment alerts
-                </span>
-              </div>
+                <div className="kpi-value">
+                  {loading && !shipments
+                    ? "—"
+                    : formatNumber(delayedShipments)}
+                </div>
 
-              <div className="kpi-label">
-                Disrupted shipments
-              </div>
+                <div className="kpi-foot">
+                  <span className="foot-emphasis">
+                    {criticalImpact} critical impact
+                  </span>
 
-              <div className="kpi-value">
-                {loading && !shipments
-                  ? "—"
-                  : formatNumber(delayedShipments)}
-              </div>
+                  <span>
+                    of {shipments?.total_shipments ?? "—"} shipments
+                  </span>
+                </div>
+              </article>
 
-              <div className="kpi-foot">
-                <span className="foot-emphasis">
-                  {criticalImpact} critical impact
-                </span>
+              <article className="kpi-card">
+                <div className="kpi-topline">
+                  <span className="kpi-icon icon-blue">
+                    <CircleDollarSign size={19} />
+                  </span>
 
-                <span>
-                  of {shipments?.total_shipments ?? "—"} shipments
-                </span>
-              </div>
-            </article>
+                  <span className="kpi-trend neutral">
+                    <Activity size={14} />
+                    Planning estimate
+                  </span>
+                </div>
 
-            {/* REPLENISHMENT KPI */}
+                <div className="kpi-label">
+                  Suggested order value
+                </div>
 
-            <article className="kpi-card">
-              <div className="kpi-topline">
-                <span className="kpi-icon icon-blue">
-                  <CircleDollarSign size={19} />
-                </span>
+                <div className="kpi-value currency-value">
+                  {loading && !replenishment
+                    ? "—"
+                    : formatCurrency(totalOrderCost)}
+                </div>
 
-                <span className="kpi-trend neutral">
-                  <Activity size={14} />
-                  Planning estimate
-                </span>
-              </div>
+                <div className="kpi-foot">
+                  <span className="foot-emphasis">
+                    {replenishment?.total_recommendations ?? "—"}{" "}
+                    recommendations
+                  </span>
 
-              <div className="kpi-label">
-                Suggested order value
-              </div>
+                  <span>not yet approved</span>
+                </div>
+              </article>
 
-              <div className="kpi-value currency-value">
-                {loading && !replenishment
-                  ? "—"
-                  : formatCurrency(totalOrderCost)}
-              </div>
+              <article className="kpi-card">
+                <div className="kpi-topline">
+                  <span className="kpi-icon icon-purple">
+                    <TrendingUp size={19} />
+                  </span>
 
-              <div className="kpi-foot">
-                <span className="foot-emphasis">
-                  {replenishment?.total_recommendations ?? "—"}{" "}
-                  recommendations
-                </span>
+                  <span className="kpi-trend neutral">
+                    <Activity size={14} />
+                    Demand signals
+                  </span>
+                </div>
 
-                <span>not yet approved</span>
-              </div>
-            </article>
+                <div className="kpi-label">
+                  Demand anomalies
+                </div>
 
-            {/* DEMAND KPI */}
+                <div className="kpi-value">
+                  {loading && !demand
+                    ? "—"
+                    : formatNumber(anomalyCount)}
+                </div>
 
-            <article className="kpi-card">
-              <div className="kpi-topline">
-                <span className="kpi-icon icon-purple">
-                  <TrendingUp size={19} />
-                </span>
+                <div className="kpi-foot">
+                  <span className="foot-emphasis">
+                    {demand?.anomaly_summary.demand_spikes ?? "—"}{" "}
+                    demand spikes
+                  </span>
 
-                <span className="kpi-trend neutral">
-                  <Activity size={14} />
-                  Demand signals
-                </span>
-              </div>
-
-              <div className="kpi-label">
-                Demand anomalies
-              </div>
-
-              <div className="kpi-value">
-                {loading && !demand
-                  ? "—"
-                  : formatNumber(anomalyCount)}
-              </div>
-
-              <div className="kpi-foot">
-                <span className="foot-emphasis">
-                  {demand?.anomaly_summary.demand_spikes ?? "—"}{" "}
-                  demand spikes
-                </span>
-
-                <span>
-                  {demand?.anomaly_summary.demand_drops ?? "—"} drops
-                </span>
-              </div>
-            </article>
-          </section>
-
+                  <span>
+                    {demand?.anomaly_summary.demand_drops ?? "—"} drops
+                  </span>
+                </div>
+              </article>
+            </section>
           )}
 
           {/* OVERVIEW PANELS */}
 
-          {(activePage === "Overview" || activePage === "Inventory" || activePage === "Shipments") && (
-<section className="overview-grid">
-            {/* INVENTORY RISK CHART */}
+          {activePage === "Overview" && (
+            <section className="overview-grid">
+              <article className="panel inventory-panel">
+                <SectionHeading
+                  eyebrow="STOCK HEALTH"
+                  title="Inventory risk distribution"
+                  description="Risk classification across product and warehouse combinations."
+                  action="API data"
+                />
 
-            <article className="panel inventory-panel">
-              <SectionHeading
-                eyebrow="STOCK HEALTH"
-                title="Inventory risk distribution"
-                description="Risk classification across product and warehouse combinations."
-                action="Live API data"
-              />
-
-              {inventory ? (
-                <>
-                  <div className="risk-total">
-                    <div>
-                      <span className="risk-total-number">
-                        {inventory.total_records}
-                      </span>
-
-                      <span className="risk-total-caption">
-                        total stock records
-                      </span>
-                    </div>
-
-                    <div className="risk-legend">
-                      <span>
-                        <i className="dot-critical" />
-                        Critical
-                      </span>
-
-                      <span>
-                        <i className="dot-high" />
-                        High
-                      </span>
-
-                      <span>
-                        <i className="dot-medium" />
-                        Medium
-                      </span>
-
-                      <span>
-                        <i className="dot-low" />
-                        Low
-                      </span>
-                    </div>
-                  </div>
-
-                  <Suspense
-                    fallback={
-                      <div className="risk-chart-wrap chart-loading">
-                        Loading inventory chart...
-                      </div>
-                    }
-                  >
-                    <InventoryRiskChart riskSummary={inventory.risk_summary} />
-                  </Suspense>
-
-                  <div className="risk-stat-grid">
-                    {(
-                      ["critical", "high", "medium", "low"] as const
-                    ).map((level) => (
-                      <div className="risk-stat" key={level}>
-                        <span
-                          className={`risk-stat-dot dot-${level}`}
-                        />
-
-                        <span className="risk-stat-name">
-                          {level.charAt(0).toUpperCase() +
-                            level.slice(1)}
+                {inventory ? (
+                  <>
+                    <div className="risk-total">
+                      <div>
+                        <span className="risk-total-number">
+                          {inventory.total_records}
                         </span>
 
-                        <strong>
-                          {inventory.risk_summary[level]}
-                        </strong>
+                        <span className="risk-total-caption">
+                          total stock records
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                </>
-              ) : (
+
+                      <div className="risk-legend">
+                        <span>
+                          <i className="dot-critical" />
+                          Critical
+                        </span>
+
+                        <span>
+                          <i className="dot-high" />
+                          High
+                        </span>
+
+                        <span>
+                          <i className="dot-medium" />
+                          Medium
+                        </span>
+
+                        <span>
+                          <i className="dot-low" />
+                          Low
+                        </span>
+                      </div>
+                    </div>
+
+                    <Suspense
+                      fallback={
+                        <div className="risk-chart-wrap chart-loading">
+                          Loading inventory chart...
+                        </div>
+                      }
+                    >
+                      <InventoryRiskChart
+                        riskSummary={inventory.risk_summary}
+                      />
+                    </Suspense>
+
+                    <div className="risk-stat-grid">
+                      {(
+                        ["critical", "high", "medium", "low"] as const
+                      ).map((level) => (
+                        <div className="risk-stat" key={level}>
+                          <span
+                            className={`risk-stat-dot dot-${level}`}
+                          />
+
+                          <span className="risk-stat-name">
+                            {level.charAt(0).toUpperCase() +
+                              level.slice(1)}
+                          </span>
+
+                          <strong>
+                            {inventory.risk_summary[level]}
+                          </strong>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <ModuleError message={errors.inventory} />
+                )}
+              </article>
+
+              <article className="panel shipment-panel">
+                <SectionHeading
+                  eyebrow="LOGISTICS WATCH"
+                  title="Shipment health"
+                  description="Current delivery status and disruption severity."
+                />
+
+                {shipments ? (
+                  <>
+                    <div className="shipment-summary">
+                      <div className="shipment-summary-main">
+                        <span className="shipment-number">
+                          {shipments.disrupted_shipments}
+                        </span>
+
+                        <span>disrupted shipments</span>
+                      </div>
+
+                      <div className="shipment-summary-side">
+                        <div>
+                          <strong>
+                            {shipments.total_shipments}
+                          </strong>
+
+                          <span>Total tracked</span>
+                        </div>
+
+                        <div>
+                          <strong>
+                            {shipments.on_time_or_in_transit}
+                          </strong>
+
+                          <span>On time / in transit</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="severity-list">
+                      {(
+                        ["critical", "high", "medium", "none"] as const
+                      ).map((level) => (
+                        <div className="severity-row" key={level}>
+                          <span
+                            className={`severity-marker severity-${level}`}
+                          />
+
+                          <span>
+                            {level === "none"
+                              ? "No disruption"
+                              : level}
+                          </span>
+
+                          <strong>
+                            {shipments.severity_summary[level]}
+                          </strong>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <ModuleError message={errors.shipments} />
+                )}
+              </article>
+            </section>
+          )}
+
+          {/* INVENTORY WORKSPACE */}
+
+          {activePage === "Inventory" && !loading && (
+            inventory ? (
+              <InventoryWorkspace inventory={inventory} />
+            ) : (
+              <section className="panel">
                 <ModuleError message={errors.inventory} />
-              )}
-            </article>
+              </section>
+            )
+          )}
 
-            {/* SHIPMENT HEALTH */}
+          {/* SHIPMENT DISRUPTION TABLE - OVERVIEW ONLY */}
 
-            <article className="panel shipment-panel">
+          {activePage === "Overview" && (
+            <section className="panel table-panel">
               <SectionHeading
-                eyebrow="LOGISTICS WATCH"
-                title="Shipment health"
-                description="Current delivery status and disruption severity."
+                eyebrow="IMMEDIATE ATTENTION"
+                title="Shipment disruption monitor"
+                description="Delayed shipments with their destination inventory context."
+                action={`${shipments?.disrupted_shipments ?? 0} disruptions`}
               />
 
               {shipments ? (
-                <>
-                  <div className="shipment-summary">
-                    <div className="shipment-summary-main">
-                      <span className="shipment-number">
-                        {shipments.disrupted_shipments}
-                      </span>
+                shipments.data.filter((item) => item.is_disrupted)
+                  .length > 0 ? (
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>TRACKING REFERENCE</th>
+                          <th>CARRIER</th>
+                          <th>PRODUCT</th>
+                          <th>DESTINATION</th>
+                          <th>DELAY</th>
+                          <th>STOCK COVER</th>
+                          <th>SEVERITY</th>
+                        </tr>
+                      </thead>
 
-                      <span>disrupted shipments</span>
-                    </div>
+                      <tbody>
+                        {shipments.data
+                          .filter((item) => item.is_disrupted)
+                          .map((item) => (
+                            <tr key={item.shipment_id}>
+                              <td className="primary-cell">
+                                {item.tracking_reference}
+                              </td>
 
-                    <div className="shipment-summary-side">
-                      <div>
-                        <strong>
-                          {shipments.total_shipments}
-                        </strong>
+                              <td>{item.carrier}</td>
 
-                        <span>Total tracked</span>
-                      </div>
+                              <td>
+                                <strong>{item.product.sku}</strong>
 
-                      <div>
-                        <strong>
-                          {shipments.on_time_or_in_transit}
-                        </strong>
+                                <span className="cell-subtitle">
+                                  {item.product.name}
+                                </span>
+                              </td>
 
-                        <span>On time / in transit</span>
-                      </div>
-                    </div>
+                              <td>{item.warehouse.city}</td>
+
+                              <td className="delay-cell">
+                                {item.delay_days} days
+                              </td>
+
+                              <td>
+                                {formatDays(
+                                  item.inventory_impact.days_of_cover,
+                                )}
+                              </td>
+
+                              <td>
+                                <StatusPill value={item.severity} />
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
                   </div>
-
-                  <div className="severity-list">
-                    {(
-                      ["critical", "high", "medium", "none"] as const
-                    ).map((level) => (
-                      <div className="severity-row" key={level}>
-                        <span
-                          className={`severity-marker severity-${level}`}
-                        />
-
-                        <span>
-                          {level === "none"
-                            ? "No disruption"
-                            : level}
-                        </span>
-
-                        <strong>
-                          {shipments.severity_summary[level]}
-                        </strong>
-                      </div>
-                    ))}
+                ) : (
+                  <div className="empty-state">
+                    <CheckCircle2 size={22} />
+                    No disrupted shipments returned by the API.
                   </div>
-                </>
+                )
               ) : (
                 <ModuleError message={errors.shipments} />
               )}
-            </article>
-          </section>
-
+            </section>
           )}
 
-          {/* SHIPMENT DISRUPTION TABLE */}
+          {/* SHIPMENTS WORKSPACE */}
 
-          {(activePage === "Overview" || activePage === "Shipments") && (
-<section className="panel table-panel">
-            <SectionHeading
-              eyebrow="IMMEDIATE ATTENTION"
-              title="Shipment disruption monitor"
-              description="Delayed shipments with their destination inventory context."
-              action={`${shipments?.disrupted_shipments ?? 0} disruptions`}
-            />
+          {activePage === "Shipments" && !loading && (
+            shipments ? (
+              <ShipmentsWorkspace
+                shipments={shipments}
+                impact={impact}
+              />
+            ) : (
+              <section className="panel">
+                <ModuleError message={errors.shipments} />
+              </section>
+            )
+          )}
 
-            {shipments ? (
-              shipments.data.filter((item) => item.is_disrupted).length >
-              0 ? (
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>TRACKING REFERENCE</th>
-                        <th>CARRIER</th>
-                        <th>PRODUCT</th>
-                        <th>DESTINATION</th>
-                        <th>DELAY</th>
-                        <th>STOCK COVER</th>
-                        <th>SEVERITY</th>
-                      </tr>
-                    </thead>
+          {/* REPLENISHMENT WORKSPACE */}
 
-                    <tbody>
-                      {shipments.data
-                        .filter((item) => item.is_disrupted)
+          {activePage === "Replenishment" && !loading && (
+            replenishment ? (
+              <ReplenishmentWorkspace
+                replenishment={replenishment}
+              />
+            ) : (
+              <section className="panel">
+                <ModuleError message={errors.replenishment} />
+              </section>
+            )
+          )}
+
+          {/* DEDICATED SUPPLIERS WORKSPACE */}
+
+          {activePage === "Suppliers" && !loading && (
+            suppliers ? (
+              <SuppliersWorkspace suppliers={suppliers} />
+            ) : (
+              <section className="panel">
+                <ModuleError message={errors.suppliers} />
+              </section>
+            )
+          )}
+
+          {/* OVERVIEW REPLENISHMENT AND SUPPLIER PANELS */}
+
+          {activePage === "Overview" && (
+            <section className="lower-grid">
+              {/* COMPACT REPLENISHMENT */}
+
+              <article className="panel replenishment-panel">
+                <SectionHeading
+                  eyebrow="PLANNER ACTIONS"
+                  title="Replenishment priorities"
+                  description="Highest-priority suggested orders."
+                  action="Decision support"
+                />
+
+                {replenishment ? (
+                  <>
+                    <div className="replenishment-summary">
+                      <div>
+                        <span className="summary-label">
+                          Recommendations
+                        </span>
+
+                        <strong>
+                          {replenishment.total_recommendations}
+                        </strong>
+                      </div>
+
+                      <div>
+                        <span className="summary-label">
+                          Mapped suppliers
+                        </span>
+
+                        <strong>
+                          {replenishment.mapped_supplier_recommendations}
+                        </strong>
+                      </div>
+
+                      <div>
+                        <span className="summary-label">
+                          Estimated value
+                        </span>
+
+                        <strong>
+                          {formatCurrency(
+                            replenishment.total_estimated_order_cost,
+                          )}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="recommendation-list">
+                      {replenishment.data
+                        .slice()
+                        .sort((a, b) => {
+                          const order = {
+                            Critical: 0,
+                            High: 1,
+                            Medium: 2,
+                            Low: 3,
+                          };
+
+                          return order[a.priority] - order[b.priority];
+                        })
+                        .slice(0, 5)
                         .map((item) => (
-                          <tr key={item.shipment_id}>
-                            <td className="primary-cell">
-                              {item.tracking_reference}
-                            </td>
+                          <div
+                            className="recommendation-row"
+                            key={`${item.product_id}-${item.warehouse_id}`}
+                          >
+                            <div className="recommendation-product">
+                              <div className="product-icon">
+                                <PackageCheck size={17} />
+                              </div>
 
-                            <td>{item.carrier}</td>
+                              <div>
+                                <strong>{item.sku}</strong>
 
+                                <span>
+                                  {item.warehouse_city} ·{" "}
+                                  {item.product_name}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="recommendation-quantity">
+                              <strong>
+                                {formatNumber(
+                                  item.recommended_quantity,
+                                )}{" "}
+                                units
+                              </strong>
+
+                              <span>
+                                {formatCurrency(
+                                  item.estimated_order_cost,
+                                )}
+                              </span>
+                            </div>
+
+                            <StatusPill value={item.priority} />
+                          </div>
+                        ))}
+                    </div>
+
+                    <p className="disclaimer">
+                      Recommendations are planning estimates, not
+                      approved purchase orders.
+                    </p>
+                  </>
+                ) : (
+                  <ModuleError message={errors.replenishment} />
+                )}
+              </article>
+
+              {/* COMPACT SUPPLIER PERFORMANCE - OVERVIEW ONLY */}
+
+              <article className="panel supplier-panel">
+                <SectionHeading
+                  eyebrow="SUPPLIER NETWORK"
+                  title="Supplier performance"
+                  description="Delivery history and outstanding shipment signals."
+                />
+
+                {suppliers ? (
+                  <>
+                    <div className="supplier-metrics">
+                      <div>
+                        <span>{suppliers.total_suppliers}</span>
+                        <small>Suppliers</small>
+                      </div>
+
+                      <div>
+                        <span>
+                          {suppliers.total_completed_deliveries}
+                        </span>
+
+                        <small>Completed deliveries</small>
+                      </div>
+
+                      <div>
+                        <span>
+                          {suppliers.total_overdue_open_shipments}
+                        </span>
+
+                        <small>Overdue open shipments</small>
+                      </div>
+                    </div>
+
+                    <div className="supplier-list">
+                      {suppliers.data.slice(0, 5).map((supplier) => (
+                        <div
+                          className="supplier-row"
+                          key={supplier.supplier_id}
+                        >
+                          <div className="supplier-avatar">
+                            {supplier.supplier_code.slice(-2)}
+                          </div>
+
+                          <div className="supplier-name">
+                            <strong>{supplier.supplier_name}</strong>
+                            <span>{supplier.supplier_code}</span>
+                          </div>
+
+                          <div className="supplier-evidence">
+                            <strong>
+                              {supplier.on_time_delivery_rate.toFixed(0)}%
+                            </strong>
+
+                            <span>
+                              {supplier.evidence_level} evidence
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <p className="disclaimer">
+                      Delivery rates should be interpreted alongside
+                      sample size and evidence level.
+                    </p>
+                  </>
+                ) : (
+                  <ModuleError message={errors.suppliers} />
+                )}
+              </article>
+            </section>
+          )}
+
+          {/* DEMAND ANOMALY PANEL */}
+
+          {(activePage === "Overview" ||
+            activePage === "Demand analysis") && (
+            <section className="panel demand-panel">
+              <SectionHeading
+                eyebrow="DEMAND INTELLIGENCE"
+                title="Demand anomaly signals"
+                description="Recent demand compared with the historical baseline."
+                action={`${demand?.total_anomalies ?? 0} detected`}
+              />
+
+              {demand ? (
+                <>
+                  <div className="demand-summary">
+                    <div className="demand-summary-card">
+                      <span className="demand-icon spike">
+                        <ArrowUpRight size={17} />
+                      </span>
+
+                      <div>
+                        <strong>
+                          {demand.anomaly_summary.demand_spikes}
+                        </strong>
+
+                        <span>Demand increases</span>
+                      </div>
+                    </div>
+
+                    <div className="demand-summary-card">
+                      <span className="demand-icon drop">
+                        <ArrowDownRight size={17} />
+                      </span>
+
+                      <div>
+                        <strong>
+                          {demand.anomaly_summary.demand_drops}
+                        </strong>
+
+                        <span>Demand decreases</span>
+                      </div>
+                    </div>
+
+                    <div className="demand-summary-card">
+                      <span className="demand-icon severity">
+                        <AlertTriangle size={17} />
+                      </span>
+
+                      <div>
+                        <strong>
+                          {highSeverityAnomalies}
+                        </strong>
+
+                        <span>High &amp; critical signals</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>PRODUCT</th>
+                          <th>WAREHOUSE</th>
+                          <th>DIRECTION</th>
+                          <th>BASELINE / DAY</th>
+                          <th>RECENT / DAY</th>
+                          <th>CHANGE</th>
+                          <th>SEVERITY</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {demand.data.slice(0, 6).map((item, index) => (
+                          <tr
+                            key={`${item.product_id}-${item.warehouse_id}-${index}`}
+                          >
                             <td>
-                              <strong>{item.product.sku}</strong>
+                              <strong>{item.sku}</strong>
 
                               <span className="cell-subtitle">
-                                {item.product.name}
+                                {item.product_name}
                               </span>
                             </td>
 
-                            <td>{item.warehouse.city}</td>
+                            <td>{item.warehouse_city}</td>
 
-                            <td className="delay-cell">
-                              {item.delay_days} days
+                            <td>
+                              <span
+                                className={`direction ${item.direction.toLowerCase()}`}
+                              >
+                                {item.direction === "Increase" ? (
+                                  <ArrowUpRight size={14} />
+                                ) : (
+                                  <ArrowDownRight size={14} />
+                                )}
+
+                                {item.direction}
+                              </span>
                             </td>
 
                             <td>
-                              {formatDays(
-                                item.inventory_impact.days_of_cover,
-                              )}
+                              {item.baseline_daily_demand.toFixed(2)}
+                            </td>
+
+                            <td>
+                              {item.recent_daily_demand.toFixed(2)}
+                            </td>
+
+                            <td
+                              className={
+                                item.change_percentage >= 0
+                                  ? "positive-change"
+                                  : "negative-change"
+                              }
+                            >
+                              {item.change_percentage > 0 ? "+" : ""}
+                              {item.change_percentage.toFixed(1)}%
                             </td>
 
                             <td>
@@ -929,349 +1333,19 @@ function App() {
                             </td>
                           </tr>
                         ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="empty-state">
-                  <CheckCircle2 size={22} />
-                  No disrupted shipments returned by the API.
-                </div>
-              )
-            ) : (
-              <ModuleError message={errors.shipments} />
-            )}
-          </section>
-
-          )}
-
-          {/* REPLENISHMENT AND SUPPLIER PANELS */}
-
-          {(activePage === "Overview" || activePage === "Replenishment" || activePage === "Suppliers") && (
-<section className="lower-grid">
-            {/* REPLENISHMENT */}
-
-            <article className="panel replenishment-panel">
-              <SectionHeading
-                eyebrow="PLANNER ACTIONS"
-                title="Replenishment priorities"
-                description="Highest-priority suggested orders."
-                action="Decision support"
-              />
-
-              {replenishment ? (
-                <>
-                  <div className="replenishment-summary">
-                    <div>
-                      <span className="summary-label">
-                        Recommendations
-                      </span>
-
-                      <strong>
-                        {replenishment.total_recommendations}
-                      </strong>
-                    </div>
-
-                    <div>
-                      <span className="summary-label">
-                        Mapped suppliers
-                      </span>
-
-                      <strong>
-                        {replenishment.mapped_supplier_recommendations}
-                      </strong>
-                    </div>
-
-                    <div>
-                      <span className="summary-label">
-                        Estimated value
-                      </span>
-
-                      <strong>
-                        {formatCurrency(
-                          replenishment.total_estimated_order_cost,
-                        )}
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="recommendation-list">
-                    {replenishment.data
-                      .slice()
-                      .sort((a, b) => {
-                        const order = {
-                          Critical: 0,
-                          High: 1,
-                          Medium: 2,
-                          Low: 3,
-                        };
-
-                        return order[a.priority] - order[b.priority];
-                      })
-                      .slice(0, 5)
-                      .map((item) => (
-                        <div
-                          className="recommendation-row"
-                          key={`${item.product_id}-${item.warehouse_id}`}
-                        >
-                          <div className="recommendation-product">
-                            <div className="product-icon">
-                              <PackageCheck size={17} />
-                            </div>
-
-                            <div>
-                              <strong>{item.sku}</strong>
-
-                              <span>
-                                {item.warehouse_city} ·{" "}
-                                {item.product_name}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="recommendation-quantity">
-                            <strong>
-                              {formatNumber(
-                                item.recommended_quantity,
-                              )}{" "}
-                              units
-                            </strong>
-
-                            <span>
-                              {formatCurrency(
-                                item.estimated_order_cost,
-                              )}
-                            </span>
-                          </div>
-
-                          <StatusPill value={item.priority} />
-                        </div>
-                      ))}
+                      </tbody>
+                    </table>
                   </div>
 
                   <p className="disclaimer">
-                    Recommendations are planning estimates, not
-                    approved purchase orders.
+                    Anomaly signals identify changes in demand; they
+                    do not establish the cause of those changes.
                   </p>
                 </>
               ) : (
-                <ModuleError message={errors.replenishment} />
+                <ModuleError message={errors.demand} />
               )}
-            </article>
-
-            {/* SUPPLIER PERFORMANCE */}
-
-            <article className="panel supplier-panel">
-              <SectionHeading
-                eyebrow="SUPPLIER NETWORK"
-                title="Supplier performance"
-                description="Delivery history and outstanding shipment signals."
-              />
-
-              {suppliers ? (
-                <>
-                  <div className="supplier-metrics">
-                    <div>
-                      <span>{suppliers.total_suppliers}</span>
-                      <small>Suppliers</small>
-                    </div>
-
-                    <div>
-                      <span>
-                        {suppliers.total_completed_deliveries}
-                      </span>
-
-                      <small>Completed deliveries</small>
-                    </div>
-
-                    <div>
-                      <span>
-                        {suppliers.total_overdue_open_shipments}
-                      </span>
-
-                      <small>Overdue open shipments</small>
-                    </div>
-                  </div>
-
-                  <div className="supplier-list">
-                    {suppliers.data.slice(0, 5).map((supplier) => (
-                      <div
-                        className="supplier-row"
-                        key={supplier.supplier_id}
-                      >
-                        <div className="supplier-avatar">
-                          {supplier.supplier_code.slice(-2)}
-                        </div>
-
-                        <div className="supplier-name">
-                          <strong>{supplier.supplier_name}</strong>
-                          <span>{supplier.supplier_code}</span>
-                        </div>
-
-                        <div className="supplier-evidence">
-                          <strong>
-                            {supplier.on_time_delivery_rate.toFixed(0)}%
-                          </strong>
-
-                          <span>
-                            {supplier.evidence_level} evidence
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <p className="disclaimer">
-                    Delivery rates should be interpreted alongside
-                    sample size and evidence level.
-                  </p>
-                </>
-              ) : (
-                <ModuleError message={errors.suppliers} />
-              )}
-            </article>
-          </section>
-
-          )}
-
-          {/* DEMAND ANOMALY PANEL */}
-
-          {(activePage === "Overview" || activePage === "Demand analysis") && (
-<section className="panel demand-panel">
-            <SectionHeading
-              eyebrow="DEMAND INTELLIGENCE"
-              title="Demand anomaly signals"
-              description="Recent demand compared with the historical baseline."
-              action={`${demand?.total_anomalies ?? 0} detected`}
-            />
-
-            {demand ? (
-              <>
-                <div className="demand-summary">
-                  <div className="demand-summary-card">
-                    <span className="demand-icon spike">
-                      <ArrowUpRight size={17} />
-                    </span>
-
-                    <div>
-                      <strong>
-                        {demand.anomaly_summary.demand_spikes}
-                      </strong>
-
-                      <span>Demand increases</span>
-                    </div>
-                  </div>
-
-                  <div className="demand-summary-card">
-                    <span className="demand-icon drop">
-                      <ArrowDownRight size={17} />
-                    </span>
-
-                    <div>
-                      <strong>
-                        {demand.anomaly_summary.demand_drops}
-                      </strong>
-
-                      <span>Demand decreases</span>
-                    </div>
-                  </div>
-
-                  <div className="demand-summary-card">
-                    <span className="demand-icon severity">
-                      <AlertTriangle size={17} />
-                    </span>
-
-                    <div>
-                      <strong>
-                        {demand.anomaly_summary.high}
-                      </strong>
-
-                      <span>High severity signals</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>PRODUCT</th>
-                        <th>WAREHOUSE</th>
-                        <th>DIRECTION</th>
-                        <th>BASELINE / DAY</th>
-                        <th>RECENT / DAY</th>
-                        <th>CHANGE</th>
-                        <th>SEVERITY</th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {demand.data.slice(0, 6).map((item, index) => (
-                        <tr
-                          key={`${item.product_id}-${item.warehouse_id}-${index}`}
-                        >
-                          <td>
-                            <strong>{item.sku}</strong>
-
-                            <span className="cell-subtitle">
-                              {item.product_name}
-                            </span>
-                          </td>
-
-                          <td>{item.warehouse_city}</td>
-
-                          <td>
-                            <span
-                              className={`direction ${item.direction.toLowerCase()}`}
-                            >
-                              {item.direction === "Increase" ? (
-                                <ArrowUpRight size={14} />
-                              ) : (
-                                <ArrowDownRight size={14} />
-                              )}
-
-                              {item.direction}
-                            </span>
-                          </td>
-
-                          <td>
-                            {item.baseline_daily_demand.toFixed(2)}
-                          </td>
-
-                          <td>
-                            {item.recent_daily_demand.toFixed(2)}
-                          </td>
-
-                          <td
-                            className={
-                              item.change_percentage >= 0
-                                ? "positive-change"
-                                : "negative-change"
-                            }
-                          >
-                            {item.change_percentage > 0 ? "+" : ""}
-                            {item.change_percentage.toFixed(1)}%
-                          </td>
-
-                          <td>
-                            <StatusPill value={item.severity} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <p className="disclaimer">
-                  Anomaly signals identify changes in demand; they
-                  do not establish the cause of those changes.
-                </p>
-              </>
-            ) : (
-              <ModuleError message={errors.demand} />
-            )}
-          </section>
-
+            </section>
           )}
 
           {/* FOOTER */}
