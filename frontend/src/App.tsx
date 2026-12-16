@@ -1,4 +1,11 @@
-﻿import { useCallback, useEffect, useState } from "react";
+﻿
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import {
   Activity,
   AlertTriangle,
@@ -21,6 +28,8 @@ import {
   Zap,
 } from "lucide-react";
 
+
+
 import {
   getDemandAnomalies,
   getInventoryRisks,
@@ -40,7 +49,9 @@ import type {
 } from "./types/api";
 
 import "./App.css";
-
+const InventoryRiskChart = lazy(
+  () => import("./components/InventoryRiskChart"),
+);
 interface DashboardData {
   inventory?: InventoryResponse;
   shipments?: ShipmentResponse;
@@ -51,6 +62,15 @@ interface DashboardData {
 }
 
 type ModuleKey = keyof DashboardData;
+
+interface DashboardFetchResult {
+  data: DashboardData;
+  errors: Partial<Record<ModuleKey, string>>;
+}
+
+// --------------------------------------------------
+// FORMATTERS
+// --------------------------------------------------
 
 function formatCurrency(value: number): string {
   return new Intl.NumberFormat("en-IN", {
@@ -71,6 +91,10 @@ function formatDays(value: number | null | undefined): string {
 
   return `${value.toFixed(1)} days`;
 }
+
+// --------------------------------------------------
+// REUSABLE UI COMPONENTS
+// --------------------------------------------------
 
 function StatusPill({ value }: { value: string }) {
   const normalized = value.toLowerCase().replaceAll(" ", "-");
@@ -101,85 +125,187 @@ function SectionHeading({
         <h2>{title}</h2>
         {description && <p>{description}</p>}
       </div>
+
       {action && <span className="section-action">{action}</span>}
     </div>
   );
 }
 
+function ModuleError({ message }: { message?: string }) {
+  return (
+    <div className="module-error">
+      <AlertTriangle size={17} />
+      <span>{message ?? "No data available for this module."}</span>
+    </div>
+  );
+}
+
+// --------------------------------------------------
+// DASHBOARD DATA FETCHING
+// --------------------------------------------------
+
+async function fetchDashboardData(): Promise<DashboardFetchResult> {
+  const requests = await Promise.allSettled([
+    getInventoryRisks(),
+    getShipmentDisruptions(),
+    getShipmentImpact(),
+    getReplenishmentRecommendations(),
+    getSupplierPerformance(),
+    getDemandAnomalies(),
+  ]);
+
+  const keys: ModuleKey[] = [
+    "inventory",
+    "shipments",
+    "impact",
+    "replenishment",
+    "suppliers",
+    "demand",
+  ];
+
+  const data: DashboardData = {};
+  const errors: Partial<Record<ModuleKey, string>> = {};
+
+  requests.forEach((result, index) => {
+    const key = keys[index];
+
+    if (!key) {
+      return;
+    }
+
+    if (result.status === "rejected") {
+      errors[key] =
+        result.reason instanceof Error
+          ? result.reason.message
+          : "Unable to load this module.";
+
+      return;
+    }
+
+    switch (key) {
+      case "inventory":
+        data.inventory = result.value as InventoryResponse;
+        break;
+
+      case "shipments":
+        data.shipments = result.value as ShipmentResponse;
+        break;
+
+      case "impact":
+        data.impact = result.value as ImpactResponse;
+        break;
+
+      case "replenishment":
+        data.replenishment = result.value as ReplenishmentResponse;
+        break;
+
+      case "suppliers":
+        data.suppliers = result.value as SupplierResponse;
+        break;
+
+      case "demand":
+        data.demand = result.value as DemandResponse;
+        break;
+    }
+  });
+
+  return { data, errors };
+}
+
+// --------------------------------------------------
+// MAIN APPLICATION
+// --------------------------------------------------
+
 function App() {
   const [data, setData] = useState<DashboardData>({});
-  const [errors, setErrors] = useState<Partial<Record<ModuleKey, string>>>({});
+  const [errors, setErrors] = useState<
+    Partial<Record<ModuleKey, string>>
+  >({});
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [activePage, setActivePage] = useState("Overview");
 
-  const loadDashboard = useCallback(async () => {
+  // ------------------------------------------------
+  // APPLY FETCHED DATA TO REACT STATE
+  // ------------------------------------------------
+
+  const applyDashboardData = useCallback(
+    (result: DashboardFetchResult) => {
+      setData(result.data);
+      setErrors(result.errors);
+      setLastUpdated(new Date());
+      setLoading(false);
+      setRefreshing(false);
+    },
+    [],
+  );
+
+  // ------------------------------------------------
+  // MANUAL DASHBOARD REFRESH
+  // ------------------------------------------------
+
+  const refreshDashboard = useCallback(async () => {
     setRefreshing(true);
 
-    const requests = await Promise.allSettled([
-      getInventoryRisks(),
-      getShipmentDisruptions(),
-      getShipmentImpact(),
-      getReplenishmentRecommendations(),
-      getSupplierPerformance(),
-      getDemandAnomalies(),
-    ]);
+    try {
+      const result = await fetchDashboardData();
+      applyDashboardData(result);
+    } catch (error) {
+      setErrors({
+        inventory:
+          error instanceof Error
+            ? error.message
+            : "Unable to refresh dashboard data.",
+      });
 
-    const keys: ModuleKey[] = [
-      "inventory",
-      "shipments",
-      "impact",
-      "replenishment",
-      "suppliers",
-      "demand",
-    ];
+      setRefreshing(false);
+    }
+  }, [applyDashboardData]);
 
-    const nextData: DashboardData = {};
-    const nextErrors: Partial<Record<ModuleKey, string>> = {};
-
-    requests.forEach((result, index) => {
-      const key = keys[index];
-
-      if (result.status === "fulfilled") {
-        switch (key) {
-          case "inventory":
-            nextData.inventory = result.value as InventoryResponse;
-            break;
-          case "shipments":
-            nextData.shipments = result.value as ShipmentResponse;
-            break;
-          case "impact":
-            nextData.impact = result.value as ImpactResponse;
-            break;
-          case "replenishment":
-            nextData.replenishment = result.value as ReplenishmentResponse;
-            break;
-          case "suppliers":
-            nextData.suppliers = result.value as SupplierResponse;
-            break;
-          case "demand":
-            nextData.demand = result.value as DemandResponse;
-            break;
-        }
-      } else {
-        nextErrors[key] =
-          result.reason instanceof Error
-            ? result.reason.message
-            : "Unable to load this module.";
-      }
-    });
-
-    setData(nextData);
-    setErrors(nextErrors);
-    setLastUpdated(new Date());
-    setLoading(false);
-    setRefreshing(false);
-  }, []);
+  // ------------------------------------------------
+  // INITIAL DASHBOARD LOAD
+  // ------------------------------------------------
 
   useEffect(() => {
-    void loadDashboard();
-  }, [loadDashboard]);
+    let cancelled = false;
+
+    const initializeDashboard = async () => {
+      try {
+        const result = await fetchDashboardData();
+
+        if (cancelled) {
+          return;
+        }
+
+        applyDashboardData(result);
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+
+        setErrors({
+          inventory:
+            error instanceof Error
+              ? error.message
+              : "Unable to load dashboard data.",
+        });
+
+        setLoading(false);
+      }
+    };
+
+    void initializeDashboard();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [applyDashboardData]);
+
+  // ------------------------------------------------
+  // DASHBOARD DATA REFERENCES
+  // ------------------------------------------------
 
   const inventory = data.inventory;
   const shipments = data.shipments;
@@ -188,14 +314,26 @@ function App() {
   const suppliers = data.suppliers;
   const demand = data.demand;
 
+  // ------------------------------------------------
+  // KPI CALCULATIONS
+  // ------------------------------------------------
+
   const criticalInventory = inventory?.risk_summary.critical ?? 0;
   const highInventory = inventory?.risk_summary.high ?? 0;
+
   const delayedShipments = shipments?.disrupted_shipments ?? 0;
   const criticalImpact = impact?.impact_summary.critical ?? 0;
-  const totalOrderCost = replenishment?.total_estimated_order_cost ?? 0;
+
+  const totalOrderCost =
+    replenishment?.total_estimated_order_cost ?? 0;
+
   const anomalyCount = demand?.total_anomalies ?? 0;
 
   const hasAnyData = Object.keys(data).length > 0;
+
+  // ------------------------------------------------
+  // SIDEBAR NAVIGATION
+  // ------------------------------------------------
 
   const navigation = [
     { label: "Overview", icon: LayoutDashboard },
@@ -206,32 +344,45 @@ function App() {
     { label: "Demand analysis", icon: TrendingUp },
   ];
 
+  // ------------------------------------------------
+  // RENDER
+  // ------------------------------------------------
+
   return (
     <div className="app-shell">
+      {/* SIDEBAR */}
+
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">
             <Activity size={21} strokeWidth={2.5} />
           </div>
+
           <div>
             <div className="brand-name">SupplyChain</div>
-            <div className="brand-subtitle">SENTINEL PLATFORM</div>
+            <div className="brand-subtitle">
+              SENTINEL PLATFORM
+            </div>
           </div>
         </div>
 
         <div className="workspace-label">WORKSPACE</div>
+
         <div className="workspace-switcher">
           <div className="workspace-icon">
             <Warehouse size={17} />
           </div>
+
           <div className="workspace-copy">
             <strong>Operations HQ</strong>
             <span>Enterprise workspace</span>
           </div>
+
           <ChevronDown size={15} className="muted-icon" />
         </div>
 
         <div className="nav-label">MONITORING</div>
+
         <nav className="sidebar-nav">
           {navigation.map((item) => {
             const Icon = item.icon;
@@ -239,14 +390,21 @@ function App() {
             return (
               <button
                 key={item.label}
-                className={`nav-item ${activePage === item.label ? "active" : ""}`}
+                className={`nav-item ${
+                  activePage === item.label ? "active" : ""
+                }`}
                 onClick={() => setActivePage(item.label)}
               >
                 <Icon size={18} />
+
                 <span>{item.label}</span>
-                {item.label === "Shipments" && delayedShipments > 0 && (
-                  <span className="nav-count">{delayedShipments}</span>
-                )}
+
+                {item.label === "Shipments" &&
+                  delayedShipments > 0 && (
+                    <span className="nav-count">
+                      {delayedShipments}
+                    </span>
+                  )}
               </button>
             );
           })}
@@ -255,23 +413,31 @@ function App() {
         <div className="sidebar-bottom">
           <div className="system-status">
             <span className="system-indicator" />
+
             <div>
               <strong>System operational</strong>
               <span>API-connected workspace</span>
             </div>
           </div>
+
           <div className="sidebar-footer">
             <div className="avatar">SC</div>
+
             <div className="profile-copy">
               <strong>Operations team</strong>
               <span>Planner workspace</span>
             </div>
+
             <ChevronDown size={15} className="muted-icon" />
           </div>
         </div>
       </aside>
 
+      {/* MAIN CONTENT */}
+
       <main className="main-content">
+        {/* TOPBAR */}
+
         <header className="topbar">
           <div className="breadcrumb">
             <span>Workspace</span>
@@ -284,49 +450,75 @@ function App() {
               <span />
               LIVE DATA
             </div>
-            <button className="icon-button" aria-label="Search">
+
+            <button
+              className="icon-button"
+              aria-label="Search"
+            >
               <Search size={18} />
             </button>
-            <button className="icon-button notification-button" aria-label="Notifications">
+
+            <button
+              className="icon-button notification-button"
+              aria-label="Notifications"
+            >
               <Bell size={18} />
-              {delayedShipments > 0 && <span className="notification-dot" />}
+
+              {delayedShipments > 0 && (
+                <span className="notification-dot" />
+              )}
             </button>
+
             <div className="topbar-divider" />
+
             <div className="user-avatar">OP</div>
           </div>
         </header>
 
         <div className="page-content">
+          {/* PAGE HEADING */}
+
           <section className="page-heading">
             <div>
               <div className="page-eyebrow">
                 <Zap size={14} />
                 SUPPLY CHAIN INTELLIGENCE
               </div>
-              <h1>Control Tower</h1>
+
+              <h1>{activePage === "Overview" ? "Control Tower" : activePage}</h1>
+
               <p>
-                Monitor operational risks, anticipate disruptions, and make
-                smarter replenishment decisions.
+                {activePage === "Overview"
+                  ? "Monitor operational risks, anticipate disruptions, and make smarter replenishment decisions."
+                  : `Review live ${activePage.toLowerCase()} signals and supporting operational data.`}
               </p>
             </div>
 
             <div className="heading-actions">
               <div className="updated-label">
                 <span className="live-pulse" />
+
                 {lastUpdated
                   ? `Updated ${lastUpdated.toLocaleTimeString("en-IN")}`
                   : "Waiting for data"}
               </div>
+
               <button
                 className="refresh-button"
-                onClick={() => void loadDashboard()}
+                onClick={() => void refreshDashboard()}
                 disabled={refreshing}
               >
-                <RefreshCw size={15} className={refreshing ? "spin" : ""} />
+                <RefreshCw
+                  size={15}
+                  className={refreshing ? "spin" : ""}
+                />
+
                 {refreshing ? "Refreshing" : "Refresh data"}
               </button>
             </div>
           </section>
+
+          {/* LOADING STATE */}
 
           {loading && (
             <div className="loading-banner">
@@ -335,113 +527,180 @@ function App() {
             </div>
           )}
 
+          {/* COMPLETE ERROR STATE */}
+
           {!loading && !hasAnyData && (
             <div className="error-banner">
               <AlertTriangle size={20} />
+
               <div>
                 <strong>Dashboard data unavailable</strong>
+
                 <p>
-                  Check that your FastAPI backend is running on port 8000 and
-                  the frontend proxy is configured correctly.
+                  Check that your FastAPI backend is running on
+                  port 8000 and the frontend proxy is configured
+                  correctly.
                 </p>
               </div>
-              <button onClick={() => void loadDashboard()}>Try again</button>
+
+              <button
+                onClick={() => void refreshDashboard()}
+                disabled={refreshing}
+              >
+                Try again
+              </button>
             </div>
           )}
+
+          {/* PARTIAL API ERROR */}
 
           {Object.keys(errors).length > 0 && (
             <div className="partial-warning">
               <AlertTriangle size={16} />
-              {Object.keys(errors).length} module(s) could not load. Other
-              available modules are still displayed.
+
+              {Object.keys(errors).length} module(s) could not
+              load. Other available modules are still displayed.
             </div>
           )}
 
-          <section className="kpi-grid">
+          {/* KPI CARDS */}
+
+          {(activePage === "Overview") && (
+<section className="kpi-grid">
+            {/* INVENTORY KPI */}
+
             <article className="kpi-card">
               <div className="kpi-topline">
                 <span className="kpi-icon icon-red">
                   <AlertTriangle size={19} />
                 </span>
+
                 <span className="kpi-trend negative">
                   <ArrowUpRight size={14} />
                   Needs attention
                 </span>
               </div>
-              <div className="kpi-label">Critical inventory risks</div>
-              <div className="kpi-value">
-                {loading && !inventory ? "—" : formatNumber(criticalInventory)}
+
+              <div className="kpi-label">
+                Critical inventory risks
               </div>
+
+              <div className="kpi-value">
+                {loading && !inventory
+                  ? "—"
+                  : formatNumber(criticalInventory)}
+              </div>
+
               <div className="kpi-foot">
-                <span className="foot-emphasis">{highInventory} high risk</span>
-                <span>of {inventory?.total_records ?? "—"} stock records</span>
+                <span className="foot-emphasis">
+                  {highInventory} high risk
+                </span>
+
+                <span>
+                  of {inventory?.total_records ?? "—"} stock records
+                </span>
               </div>
             </article>
+
+            {/* SHIPMENT KPI */}
 
             <article className="kpi-card">
               <div className="kpi-topline">
                 <span className="kpi-icon icon-orange">
                   <Truck size={19} />
                 </span>
+
                 <span className="kpi-trend negative">
                   <ArrowUpRight size={14} />
                   Shipment alerts
                 </span>
               </div>
-              <div className="kpi-label">Disrupted shipments</div>
-              <div className="kpi-value">
-                {loading && !shipments ? "—" : formatNumber(delayedShipments)}
+
+              <div className="kpi-label">
+                Disrupted shipments
               </div>
+
+              <div className="kpi-value">
+                {loading && !shipments
+                  ? "—"
+                  : formatNumber(delayedShipments)}
+              </div>
+
               <div className="kpi-foot">
                 <span className="foot-emphasis">
                   {criticalImpact} critical impact
                 </span>
-                <span>of {shipments?.total_shipments ?? "—"} shipments</span>
+
+                <span>
+                  of {shipments?.total_shipments ?? "—"} shipments
+                </span>
               </div>
             </article>
+
+            {/* REPLENISHMENT KPI */}
 
             <article className="kpi-card">
               <div className="kpi-topline">
                 <span className="kpi-icon icon-blue">
                   <CircleDollarSign size={19} />
                 </span>
+
                 <span className="kpi-trend neutral">
                   <Activity size={14} />
                   Planning estimate
                 </span>
               </div>
-              <div className="kpi-label">Suggested order value</div>
+
+              <div className="kpi-label">
+                Suggested order value
+              </div>
+
               <div className="kpi-value currency-value">
                 {loading && !replenishment
                   ? "—"
                   : formatCurrency(totalOrderCost)}
               </div>
+
               <div className="kpi-foot">
                 <span className="foot-emphasis">
-                  {replenishment?.total_recommendations ?? "—"} recommendations
+                  {replenishment?.total_recommendations ?? "—"}{" "}
+                  recommendations
                 </span>
+
                 <span>not yet approved</span>
               </div>
             </article>
+
+            {/* DEMAND KPI */}
 
             <article className="kpi-card">
               <div className="kpi-topline">
                 <span className="kpi-icon icon-purple">
                   <TrendingUp size={19} />
                 </span>
+
                 <span className="kpi-trend neutral">
                   <Activity size={14} />
                   Demand signals
                 </span>
               </div>
-              <div className="kpi-label">Demand anomalies</div>
-              <div className="kpi-value">
-                {loading && !demand ? "—" : formatNumber(anomalyCount)}
+
+              <div className="kpi-label">
+                Demand anomalies
               </div>
+
+              <div className="kpi-value">
+                {loading && !demand
+                  ? "—"
+                  : formatNumber(anomalyCount)}
+              </div>
+
               <div className="kpi-foot">
                 <span className="foot-emphasis">
-                  {demand?.anomaly_summary.demand_spikes ?? "—"} demand spikes
+                  {demand?.anomaly_summary.demand_spikes ?? "—"}{" "}
+                  demand spikes
                 </span>
+
                 <span>
                   {demand?.anomaly_summary.demand_drops ?? "—"} drops
                 </span>
@@ -449,7 +708,14 @@ function App() {
             </article>
           </section>
 
-          <section className="overview-grid">
+          )}
+
+          {/* OVERVIEW PANELS */}
+
+          {(activePage === "Overview" || activePage === "Inventory" || activePage === "Shipments") && (
+<section className="overview-grid">
+            {/* INVENTORY RISK CHART */}
+
             <article className="panel inventory-panel">
               <SectionHeading
                 eyebrow="STOCK HEALTH"
@@ -465,42 +731,62 @@ function App() {
                       <span className="risk-total-number">
                         {inventory.total_records}
                       </span>
-                      <span className="risk-total-caption">total stock records</span>
+
+                      <span className="risk-total-caption">
+                        total stock records
+                      </span>
                     </div>
+
                     <div className="risk-legend">
-                      <span><i className="dot-critical" /> Critical</span>
-                      <span><i className="dot-high" /> High</span>
-                      <span><i className="dot-medium" /> Medium</span>
-                      <span><i className="dot-low" /> Low</span>
+                      <span>
+                        <i className="dot-critical" />
+                        Critical
+                      </span>
+
+                      <span>
+                        <i className="dot-high" />
+                        High
+                      </span>
+
+                      <span>
+                        <i className="dot-medium" />
+                        Medium
+                      </span>
+
+                      <span>
+                        <i className="dot-low" />
+                        Low
+                      </span>
                     </div>
                   </div>
 
-                  <div className="risk-bar">
-                    {(["critical", "high", "medium", "low"] as const).map((level) => {
-                      const count = inventory.risk_summary[level];
-                      const width = inventory.total_records
-                        ? (count / inventory.total_records) * 100
-                        : 0;
-
-                      return (
-                        <div
-                          key={level}
-                          className={`risk-segment segment-${level}`}
-                          style={{ width: `${width}%` }}
-                          title={`${level}: ${count}`}
-                        />
-                      );
-                    })}
-                  </div>
+                  <Suspense
+                    fallback={
+                      <div className="risk-chart-wrap chart-loading">
+                        Loading inventory chart...
+                      </div>
+                    }
+                  >
+                    <InventoryRiskChart riskSummary={inventory.risk_summary} />
+                  </Suspense>
 
                   <div className="risk-stat-grid">
-                    {(["critical", "high", "medium", "low"] as const).map((level) => (
+                    {(
+                      ["critical", "high", "medium", "low"] as const
+                    ).map((level) => (
                       <div className="risk-stat" key={level}>
-                        <span className={`risk-stat-dot dot-${level}`} />
+                        <span
+                          className={`risk-stat-dot dot-${level}`}
+                        />
+
                         <span className="risk-stat-name">
-                          {level.charAt(0).toUpperCase() + level.slice(1)}
+                          {level.charAt(0).toUpperCase() +
+                            level.slice(1)}
                         </span>
-                        <strong>{inventory.risk_summary[level]}</strong>
+
+                        <strong>
+                          {inventory.risk_summary[level]}
+                        </strong>
                       </div>
                     ))}
                   </div>
@@ -509,6 +795,8 @@ function App() {
                 <ModuleError message={errors.inventory} />
               )}
             </article>
+
+            {/* SHIPMENT HEALTH */}
 
             <article className="panel shipment-panel">
               <SectionHeading
@@ -524,26 +812,47 @@ function App() {
                       <span className="shipment-number">
                         {shipments.disrupted_shipments}
                       </span>
+
                       <span>disrupted shipments</span>
                     </div>
+
                     <div className="shipment-summary-side">
                       <div>
-                        <strong>{shipments.total_shipments}</strong>
+                        <strong>
+                          {shipments.total_shipments}
+                        </strong>
+
                         <span>Total tracked</span>
                       </div>
+
                       <div>
-                        <strong>{shipments.on_time_or_in_transit}</strong>
+                        <strong>
+                          {shipments.on_time_or_in_transit}
+                        </strong>
+
                         <span>On time / in transit</span>
                       </div>
                     </div>
                   </div>
 
                   <div className="severity-list">
-                    {(["critical", "high", "medium", "none"] as const).map((level) => (
+                    {(
+                      ["critical", "high", "medium", "none"] as const
+                    ).map((level) => (
                       <div className="severity-row" key={level}>
-                        <span className={`severity-marker severity-${level}`} />
-                        <span>{level === "none" ? "No disruption" : level}</span>
-                        <strong>{shipments.severity_summary[level]}</strong>
+                        <span
+                          className={`severity-marker severity-${level}`}
+                        />
+
+                        <span>
+                          {level === "none"
+                            ? "No disruption"
+                            : level}
+                        </span>
+
+                        <strong>
+                          {shipments.severity_summary[level]}
+                        </strong>
                       </div>
                     ))}
                   </div>
@@ -554,7 +863,12 @@ function App() {
             </article>
           </section>
 
-          <section className="panel table-panel">
+          )}
+
+          {/* SHIPMENT DISRUPTION TABLE */}
+
+          {(activePage === "Overview" || activePage === "Shipments") && (
+<section className="panel table-panel">
             <SectionHeading
               eyebrow="IMMEDIATE ATTENTION"
               title="Shipment disruption monitor"
@@ -563,7 +877,8 @@ function App() {
             />
 
             {shipments ? (
-              shipments.data.filter((item) => item.is_disrupted).length > 0 ? (
+              shipments.data.filter((item) => item.is_disrupted).length >
+              0 ? (
                 <div className="table-scroll">
                   <table>
                     <thead>
@@ -577,23 +892,41 @@ function App() {
                         <th>SEVERITY</th>
                       </tr>
                     </thead>
+
                     <tbody>
                       {shipments.data
                         .filter((item) => item.is_disrupted)
                         .map((item) => (
                           <tr key={item.shipment_id}>
-                            <td className="primary-cell">{item.tracking_reference}</td>
+                            <td className="primary-cell">
+                              {item.tracking_reference}
+                            </td>
+
                             <td>{item.carrier}</td>
+
                             <td>
                               <strong>{item.product.sku}</strong>
-                              <span className="cell-subtitle">{item.product.name}</span>
+
+                              <span className="cell-subtitle">
+                                {item.product.name}
+                              </span>
                             </td>
+
                             <td>{item.warehouse.city}</td>
-                            <td className="delay-cell">{item.delay_days} days</td>
-                            <td>
-                              {formatDays(item.inventory_impact.days_of_cover)}
+
+                            <td className="delay-cell">
+                              {item.delay_days} days
                             </td>
-                            <td><StatusPill value={item.severity} /></td>
+
+                            <td>
+                              {formatDays(
+                                item.inventory_impact.days_of_cover,
+                              )}
+                            </td>
+
+                            <td>
+                              <StatusPill value={item.severity} />
+                            </td>
                           </tr>
                         ))}
                     </tbody>
@@ -610,7 +943,14 @@ function App() {
             )}
           </section>
 
-          <section className="lower-grid">
+          )}
+
+          {/* REPLENISHMENT AND SUPPLIER PANELS */}
+
+          {(activePage === "Overview" || activePage === "Replenishment" || activePage === "Suppliers") && (
+<section className="lower-grid">
+            {/* REPLENISHMENT */}
+
             <article className="panel replenishment-panel">
               <SectionHeading
                 eyebrow="PLANNER ACTIONS"
@@ -623,16 +963,35 @@ function App() {
                 <>
                   <div className="replenishment-summary">
                     <div>
-                      <span className="summary-label">Recommendations</span>
-                      <strong>{replenishment.total_recommendations}</strong>
+                      <span className="summary-label">
+                        Recommendations
+                      </span>
+
+                      <strong>
+                        {replenishment.total_recommendations}
+                      </strong>
                     </div>
+
                     <div>
-                      <span className="summary-label">Mapped suppliers</span>
-                      <strong>{replenishment.mapped_supplier_recommendations}</strong>
+                      <span className="summary-label">
+                        Mapped suppliers
+                      </span>
+
+                      <strong>
+                        {replenishment.mapped_supplier_recommendations}
+                      </strong>
                     </div>
+
                     <div>
-                      <span className="summary-label">Estimated value</span>
-                      <strong>{formatCurrency(replenishment.total_estimated_order_cost)}</strong>
+                      <span className="summary-label">
+                        Estimated value
+                      </span>
+
+                      <strong>
+                        {formatCurrency(
+                          replenishment.total_estimated_order_cost,
+                        )}
+                      </strong>
                     </div>
                   </div>
 
@@ -640,35 +999,67 @@ function App() {
                     {replenishment.data
                       .slice()
                       .sort((a, b) => {
-                        const order = { Critical: 0, High: 1, Medium: 2, Low: 3 };
+                        const order = {
+                          Critical: 0,
+                          High: 1,
+                          Medium: 2,
+                          Low: 3,
+                        };
+
                         return order[a.priority] - order[b.priority];
                       })
                       .slice(0, 5)
                       .map((item) => (
-                        <div className="recommendation-row" key={`${item.product_id}-${item.warehouse_id}`}>
+                        <div
+                          className="recommendation-row"
+                          key={`${item.product_id}-${item.warehouse_id}`}
+                        >
                           <div className="recommendation-product">
-                            <div className="product-icon"><PackageCheck size={17} /></div>
+                            <div className="product-icon">
+                              <PackageCheck size={17} />
+                            </div>
+
                             <div>
                               <strong>{item.sku}</strong>
-                              <span>{item.warehouse_city} · {item.product_name}</span>
+
+                              <span>
+                                {item.warehouse_city} ·{" "}
+                                {item.product_name}
+                              </span>
                             </div>
                           </div>
+
                           <div className="recommendation-quantity">
-                            <strong>{formatNumber(item.recommended_quantity)} units</strong>
-                            <span>{formatCurrency(item.estimated_order_cost)}</span>
+                            <strong>
+                              {formatNumber(
+                                item.recommended_quantity,
+                              )}{" "}
+                              units
+                            </strong>
+
+                            <span>
+                              {formatCurrency(
+                                item.estimated_order_cost,
+                              )}
+                            </span>
                           </div>
+
                           <StatusPill value={item.priority} />
                         </div>
                       ))}
                   </div>
+
                   <p className="disclaimer">
-                    Recommendations are planning estimates, not approved purchase orders.
+                    Recommendations are planning estimates, not
+                    approved purchase orders.
                   </p>
                 </>
               ) : (
                 <ModuleError message={errors.replenishment} />
               )}
             </article>
+
+            {/* SUPPLIER PERFORMANCE */}
 
             <article className="panel supplier-panel">
               <SectionHeading
@@ -684,37 +1075,55 @@ function App() {
                       <span>{suppliers.total_suppliers}</span>
                       <small>Suppliers</small>
                     </div>
+
                     <div>
-                      <span>{suppliers.total_completed_deliveries}</span>
+                      <span>
+                        {suppliers.total_completed_deliveries}
+                      </span>
+
                       <small>Completed deliveries</small>
                     </div>
+
                     <div>
-                      <span>{suppliers.total_overdue_open_shipments}</span>
+                      <span>
+                        {suppliers.total_overdue_open_shipments}
+                      </span>
+
                       <small>Overdue open shipments</small>
                     </div>
                   </div>
 
                   <div className="supplier-list">
                     {suppliers.data.slice(0, 5).map((supplier) => (
-                      <div className="supplier-row" key={supplier.supplier_id}>
+                      <div
+                        className="supplier-row"
+                        key={supplier.supplier_id}
+                      >
                         <div className="supplier-avatar">
                           {supplier.supplier_code.slice(-2)}
                         </div>
+
                         <div className="supplier-name">
                           <strong>{supplier.supplier_name}</strong>
                           <span>{supplier.supplier_code}</span>
                         </div>
+
                         <div className="supplier-evidence">
                           <strong>
                             {supplier.on_time_delivery_rate.toFixed(0)}%
                           </strong>
-                          <span>{supplier.evidence_level} evidence</span>
+
+                          <span>
+                            {supplier.evidence_level} evidence
+                          </span>
                         </div>
                       </div>
                     ))}
                   </div>
+
                   <p className="disclaimer">
-                    Delivery rates should be interpreted alongside sample size and evidence level.
+                    Delivery rates should be interpreted alongside
+                    sample size and evidence level.
                   </p>
                 </>
               ) : (
@@ -723,7 +1132,12 @@ function App() {
             </article>
           </section>
 
-          <section className="panel demand-panel">
+          )}
+
+          {/* DEMAND ANOMALY PANEL */}
+
+          {(activePage === "Overview" || activePage === "Demand analysis") && (
+<section className="panel demand-panel">
             <SectionHeading
               eyebrow="DEMAND INTELLIGENCE"
               title="Demand anomaly signals"
@@ -735,23 +1149,43 @@ function App() {
               <>
                 <div className="demand-summary">
                   <div className="demand-summary-card">
-                    <span className="demand-icon spike"><ArrowUpRight size={17} /></span>
+                    <span className="demand-icon spike">
+                      <ArrowUpRight size={17} />
+                    </span>
+
                     <div>
-                      <strong>{demand.anomaly_summary.demand_spikes}</strong>
+                      <strong>
+                        {demand.anomaly_summary.demand_spikes}
+                      </strong>
+
                       <span>Demand increases</span>
                     </div>
                   </div>
+
                   <div className="demand-summary-card">
-                    <span className="demand-icon drop"><ArrowDownRight size={17} /></span>
+                    <span className="demand-icon drop">
+                      <ArrowDownRight size={17} />
+                    </span>
+
                     <div>
-                      <strong>{demand.anomaly_summary.demand_drops}</strong>
+                      <strong>
+                        {demand.anomaly_summary.demand_drops}
+                      </strong>
+
                       <span>Demand decreases</span>
                     </div>
                   </div>
+
                   <div className="demand-summary-card">
-                    <span className="demand-icon severity"><AlertTriangle size={17} /></span>
+                    <span className="demand-icon severity">
+                      <AlertTriangle size={17} />
+                    </span>
+
                     <div>
-                      <strong>{demand.anomaly_summary.high}</strong>
+                      <strong>
+                        {demand.anomaly_summary.high}
+                      </strong>
+
                       <span>High severity signals</span>
                     </div>
                   </div>
@@ -770,38 +1204,67 @@ function App() {
                         <th>SEVERITY</th>
                       </tr>
                     </thead>
+
                     <tbody>
                       {demand.data.slice(0, 6).map((item, index) => (
-                        <tr key={`${item.product_id}-${item.warehouse_id}-${index}`}>
+                        <tr
+                          key={`${item.product_id}-${item.warehouse_id}-${index}`}
+                        >
                           <td>
                             <strong>{item.sku}</strong>
-                            <span className="cell-subtitle">{item.product_name}</span>
+
+                            <span className="cell-subtitle">
+                              {item.product_name}
+                            </span>
                           </td>
+
                           <td>{item.warehouse_city}</td>
+
                           <td>
-                            <span className={`direction ${item.direction.toLowerCase()}`}>
+                            <span
+                              className={`direction ${item.direction.toLowerCase()}`}
+                            >
                               {item.direction === "Increase" ? (
                                 <ArrowUpRight size={14} />
                               ) : (
                                 <ArrowDownRight size={14} />
                               )}
+
                               {item.direction}
                             </span>
                           </td>
-                          <td>{item.baseline_daily_demand.toFixed(2)}</td>
-                          <td>{item.recent_daily_demand.toFixed(2)}</td>
-                          <td className={item.change_percentage >= 0 ? "positive-change" : "negative-change"}>
+
+                          <td>
+                            {item.baseline_daily_demand.toFixed(2)}
+                          </td>
+
+                          <td>
+                            {item.recent_daily_demand.toFixed(2)}
+                          </td>
+
+                          <td
+                            className={
+                              item.change_percentage >= 0
+                                ? "positive-change"
+                                : "negative-change"
+                            }
+                          >
                             {item.change_percentage > 0 ? "+" : ""}
                             {item.change_percentage.toFixed(1)}%
                           </td>
-                          <td><StatusPill value={item.severity} /></td>
+
+                          <td>
+                            <StatusPill value={item.severity} />
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+
                 <p className="disclaimer">
-                  Anomaly signals identify changes in demand; they do not establish the cause of those changes.
+                  Anomaly signals identify changes in demand; they
+                  do not establish the cause of those changes.
                 </p>
               </>
             ) : (
@@ -809,11 +1272,16 @@ function App() {
             )}
           </section>
 
+          )}
+
+          {/* FOOTER */}
+
           <footer className="page-footer">
             <div>
               <ShieldCheck size={15} />
               SupplyChain Sentinel · Decision support only
             </div>
+
             <span>
               {lastUpdated
                 ? `Last synchronized ${lastUpdated.toLocaleString("en-IN")}`
@@ -826,15 +1294,4 @@ function App() {
   );
 }
 
-function ModuleError({ message }: { message?: string }) {
-  return (
-    <div className="module-error">
-      <AlertTriangle size={17} />
-      <span>{message ?? "No data available for this module."}</span>
-    </div>
-  );
-}
-
 export default App;
-
-
