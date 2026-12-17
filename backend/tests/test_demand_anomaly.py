@@ -1,3 +1,4 @@
+
 from datetime import date, timedelta
 
 from app.models import DailySale, Product, Warehouse
@@ -65,14 +66,7 @@ def test_detects_critical_demand_spike(db):
 
     recent_start = add_baseline_sales(db, product, warehouse)
 
-    add_sales(
-        db,
-        product,
-        warehouse,
-        recent_start,
-        7,
-        20,
-    )
+    add_sales(db, product, warehouse, recent_start, 7, 20)
 
     result = detect_demand_anomalies(db)
 
@@ -87,20 +81,16 @@ def test_detects_critical_demand_spike(db):
     assert anomaly["recent_daily_demand"] == 20
     assert anomaly["change_percentage"] == 100
 
+    assert result["data_freshness"]["status"] == "current"
+    assert result["pairs_used_for_anomaly_analysis"] == 1
+
 
 def test_detects_demand_drop(db):
     product, warehouse = create_product_and_warehouse(db)
 
     recent_start = add_baseline_sales(db, product, warehouse)
 
-    add_sales(
-        db,
-        product,
-        warehouse,
-        recent_start,
-        7,
-        2,
-    )
+    add_sales(db, product, warehouse, recent_start, 7, 2)
 
     result = detect_demand_anomalies(db)
 
@@ -135,6 +125,7 @@ def test_excludes_insufficient_baseline_history(db):
 
     assert result["total_anomalies"] == 0
     assert result["excluded_low_baseline_count"] == 1
+    assert result["total_incomplete_pairs"] == 1
 
 
 def test_ignores_small_demand_changes(db):
@@ -142,39 +133,126 @@ def test_ignores_small_demand_changes(db):
 
     recent_start = add_baseline_sales(db, product, warehouse)
 
-    # Demand rises only 10%, below the default 30% threshold.
-    add_sales(
-        db,
-        product,
-        warehouse,
-        recent_start,
-        7,
-        11,
-    )
+    add_sales(db, product, warehouse, recent_start, 7, 11)
 
     result = detect_demand_anomalies(db)
 
     assert result["total_anomalies"] == 0
+    assert result["pairs_used_for_anomaly_analysis"] == 1
+
 
 def test_classifies_moderate_demand_increase_as_medium(db):
     product, warehouse = create_product_and_warehouse(db)
 
     recent_start = add_baseline_sales(db, product, warehouse)
 
-    add_sales(
-        db,
-        product,
-        warehouse,
-        recent_start,
-        7,
-        14,
-    )
+    add_sales(db, product, warehouse, recent_start, 7, 14)
 
     result = detect_demand_anomalies(db)
 
     assert result["total_anomalies"] == 1
+
     anomaly = result["data"][0]
 
     assert anomaly["direction"] == "Increase"
     assert anomaly["severity"] == "Medium"
     assert anomaly["change_percentage"] == 40
+
+
+def test_excludes_pair_with_missing_recent_date(db):
+    product, warehouse = create_product_and_warehouse(db)
+
+    recent_start = add_baseline_sales(db, product, warehouse)
+
+    # Insert only six of the seven expected recent dates.
+    add_sales(db, product, warehouse, recent_start, 6, 20)
+
+    result = detect_demand_anomalies(db)
+
+    assert result["total_anomalies"] == 0
+    assert result["total_incomplete_pairs"] == 1
+    assert result["pairs_used_for_anomaly_analysis"] == 0
+
+    incomplete = result["incomplete_data"][0]
+
+    assert incomplete["status"] == "stale"
+    assert incomplete["recent_days_expected"] == 7
+    assert incomplete["recent_days_covered"] == 6
+    assert incomplete["missing_recent_days"] == 1
+
+
+def test_excludes_pair_with_missing_baseline_date(db):
+    product, warehouse = create_product_and_warehouse(db)
+
+    today = date.today()
+    recent_start = today - timedelta(days=6)
+    baseline_start = recent_start - timedelta(days=28)
+
+    # Only 27 of the 28 expected baseline dates.
+    add_sales(db, product, warehouse, baseline_start, 27, 10)
+
+    # Complete recent window.
+    add_sales(db, product, warehouse, recent_start, 7, 20)
+
+    result = detect_demand_anomalies(db)
+
+    assert result["total_anomalies"] == 0
+    assert result["total_incomplete_pairs"] == 1
+
+    incomplete = result["incomplete_data"][0]
+
+    assert incomplete["missing_baseline_days"] == 1
+    assert incomplete["missing_recent_days"] == 0
+
+
+def test_reports_product_warehouse_pair_with_no_sales(db):
+    create_product_and_warehouse(db)
+
+    result = detect_demand_anomalies(db)
+
+    assert result["total_product_warehouse_pairs_analyzed"] == 1
+    assert result["total_incomplete_pairs"] == 1
+    assert result["pairs_used_for_anomaly_analysis"] == 0
+    assert result["data_freshness"]["status"] == "degraded"
+
+    incomplete = result["incomplete_data"][0]
+
+    assert incomplete["status"] == "stale"
+    assert incomplete["latest_sale_date"] is None
+
+
+def test_detects_multiple_products_and_warehouses(db):
+    product1, warehouse1 = create_product_and_warehouse(db)
+
+    product2 = Product(
+        sku="TEST-002",
+        name="Second Product",
+        category="Testing",
+        unit_cost=200,
+        selling_price=250,
+        reorder_point=30,
+        safety_stock=10,
+    )
+
+    warehouse2 = Warehouse(
+        code="WH-TEST-2",
+        name="Second Warehouse",
+        city="Mumbai",
+        state="Maharashtra",
+    )
+
+    db.add_all([product2, warehouse2])
+    db.commit()
+
+    recent_start = add_baseline_sales(db, product1, warehouse1)
+    add_sales(db, product1, warehouse1, recent_start, 7, 20)
+
+    result = detect_demand_anomalies(db)
+
+    # Two products × two warehouses = four possible pairs.
+    assert result["total_product_warehouse_pairs_analyzed"] == 4
+
+    # Only the first product/warehouse pair has complete coverage.
+    assert result["pairs_used_for_anomaly_analysis"] == 1
+    assert result["total_incomplete_pairs"] == 3
+    assert result["total_anomalies"] == 1

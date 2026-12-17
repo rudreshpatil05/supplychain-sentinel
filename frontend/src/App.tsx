@@ -106,6 +106,24 @@ function formatDays(value: number | null | undefined): string {
   return `${value.toFixed(1)} days`;
 }
 
+function formatDate(value: string | null): string {
+  if (!value) {
+    return "No sales records";
+  }
+
+  const parsedDate = new Date(`${value}T00:00:00`);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Invalid date";
+  }
+
+  return parsedDate.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 // --------------------------------------------------
 // REUSABLE UI COMPONENTS
 // --------------------------------------------------
@@ -1266,6 +1284,126 @@ function App() {
                     </div>
                   </div>
 
+                  {/* DEMAND DATA FRESHNESS */}
+
+                  <div className="demand-freshness">
+                    <div className="demand-freshness-header">
+                      <div>
+                        <span className="freshness-eyebrow">
+                          DATA QUALITY
+                        </span>
+
+                        <h3>Sales data freshness</h3>
+
+                        <p>
+                          Daily sales coverage across product and
+                          warehouse combinations.
+                        </p>
+                      </div>
+
+                      <span
+                        className={`freshness-status ${
+                          demand.data_freshness.status === "current"
+                            ? "current"
+                            : "degraded"
+                        }`}
+                      >
+                        <span className="freshness-status-dot" />
+
+                        {demand.data_freshness.status === "current"
+                          ? "Data current"
+                          : "Data quality warning"}
+                      </span>
+                    </div>
+
+                    <div className="freshness-metrics">
+                      <div className="freshness-metric">
+                        <strong>
+                          {demand.data_freshness.current_pairs}/
+                          {demand.data_freshness.total_pairs}
+                        </strong>
+
+                        <span>Complete pairs</span>
+                      </div>
+
+                      <div className="freshness-metric">
+                        <strong>
+                          {demand.data_freshness.recent_days_expected} days
+                        </strong>
+
+                        <span>Recent window</span>
+                      </div>
+
+                      <div className="freshness-metric">
+                        <strong>
+                          {demand.data_freshness.baseline_days_expected} days
+                        </strong>
+
+                        <span>Baseline window</span>
+                      </div>
+
+                      <div className="freshness-metric">
+                        <strong>
+                          {demand.total_incomplete_pairs}
+                        </strong>
+
+                        <span>Incomplete pairs</span>
+                      </div>
+                    </div>
+
+                    <div className="freshness-footer">
+                      <span>
+                        Latest sales record:{" "}
+                        <strong>
+                          {formatDate(
+                            demand.data_freshness.latest_sale_date,
+                          )}
+                        </strong>
+                      </span>
+
+                      <span>
+                        {demand.pairs_used_for_anomaly_analysis} pairs
+                        used for analysis
+                      </span>
+                    </div>
+
+                    {demand.total_incomplete_pairs > 0 && (
+                      <div className="incomplete-data-list">
+                        <strong>
+                          Pairs excluded due to incomplete sales data
+                        </strong>
+
+                        {demand.incomplete_data.map((item) => (
+                          <div
+                            className="incomplete-data-row"
+                            key={`${item.product_id}-${item.warehouse_id}`}
+                          >
+                            <div>
+                              <strong>{item.sku}</strong>
+                              <span>{item.warehouse_city}</span>
+                            </div>
+
+                            <span className="incomplete-data-reason">
+                              {item.missing_recent_days > 0 &&
+                                `${item.missing_recent_days} recent day(s) missing`}
+
+                              {item.missing_recent_days > 0 &&
+                                item.missing_baseline_days > 0 &&
+                                " · "}
+
+                              {item.missing_baseline_days > 0 &&
+                                `${item.missing_baseline_days} baseline day(s) missing`}
+
+                              {item.status === "stale" && " · Stale"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* DEMAND ANOMALY TABLE */}
+
                   <div className="table-scroll">
                     <table>
                       <thead>
@@ -1281,58 +1419,70 @@ function App() {
                       </thead>
 
                       <tbody>
-                        {demand.data.slice(0, 6).map((item, index) => (
-                          <tr
-                            key={`${item.product_id}-${item.warehouse_id}-${index}`}
-                          >
-                            <td>
-                              <strong>{item.sku}</strong>
-
-                              <span className="cell-subtitle">
-                                {item.product_name}
-                              </span>
-                            </td>
-
-                            <td>{item.warehouse_city}</td>
-
-                            <td>
-                              <span
-                                className={`direction ${item.direction.toLowerCase()}`}
-                              >
-                                {item.direction === "Increase" ? (
-                                  <ArrowUpRight size={14} />
-                                ) : (
-                                  <ArrowDownRight size={14} />
-                                )}
-
-                                {item.direction}
-                              </span>
-                            </td>
-
-                            <td>
-                              {item.baseline_daily_demand.toFixed(2)}
-                            </td>
-
-                            <td>
-                              {item.recent_daily_demand.toFixed(2)}
-                            </td>
-
-                            <td
-                              className={
-                                item.change_percentage >= 0
-                                  ? "positive-change"
-                                  : "negative-change"
-                              }
+                        {demand.data.length > 0 ? (
+                          demand.data.slice(0, 6).map((item) => (
+                            <tr
+                              key={`${item.product_id}-${item.warehouse_id}`}
                             >
-                              {item.change_percentage > 0 ? "+" : ""}
-                              {item.change_percentage.toFixed(1)}%
-                            </td>
+                              <td>
+                                <strong>{item.sku}</strong>
 
-                            <td>
-                              <StatusPill value={item.severity} />
+                                <span className="cell-subtitle">
+                                  {item.product_name}
+                                </span>
+                              </td>
+
+                              <td>{item.warehouse_city}</td>
+
+                              <td>
+                                <span
+                                  className={`direction ${item.direction.toLowerCase()}`}
+                                >
+                                  {item.direction === "Increase" ? (
+                                    <ArrowUpRight size={14} />
+                                  ) : (
+                                    <ArrowDownRight size={14} />
+                                  )}
+
+                                  {item.direction}
+                                </span>
+                              </td>
+
+                              <td>
+                                {item.baseline_daily_demand.toFixed(2)}
+                              </td>
+
+                              <td>
+                                {item.recent_daily_demand.toFixed(2)}
+                              </td>
+
+                              <td
+                                className={
+                                  item.change_percentage >= 0
+                                    ? "positive-change"
+                                    : "negative-change"
+                                }
+                              >
+                                {item.change_percentage > 0 ? "+" : ""}
+                                {item.change_percentage.toFixed(1)}%
+                              </td>
+
+                              <td>
+                                <StatusPill value={item.severity} />
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={7}>
+                              <div className="empty-state">
+                                <CheckCircle2 size={19} />
+                                No demand anomalies detected in the
+                                available complete data.
+                              </div>
                             </td>
                           </tr>
-                        ))}
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -1340,6 +1490,8 @@ function App() {
                   <p className="disclaimer">
                     Anomaly signals identify changes in demand; they
                     do not establish the cause of those changes.
+                    Incomplete product–warehouse pairs are excluded
+                    from anomaly calculations.
                   </p>
                 </>
               ) : (

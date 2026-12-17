@@ -250,15 +250,54 @@ export interface DemandAnomaly {
   reason: string;
 }
 
+
+export interface DemandDataFreshness {
+  status: "current" | "degraded";
+  latest_sale_date: string | null;
+  days_since_latest_sale: number | null;
+  recent_days_expected: number;
+  baseline_days_expected: number;
+  total_pairs: number;
+  current_pairs: number;
+  stale_pairs: number;
+  incomplete_pairs: number;
+}
+
+export interface IncompleteDemandPair {
+  product_id: number;
+  sku: string;
+  product_name: string;
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_city: string;
+  status: "stale" | "incomplete";
+  latest_sale_date: string | null;
+  recent_days_expected: number;
+  recent_days_covered: number;
+  missing_recent_days: number;
+  baseline_days_expected: number;
+  baseline_days_covered: number;
+  missing_baseline_days: number;
+  reason: string;
+}
+
 export interface DemandResponse {
   baseline_period_days: number;
   recent_period_days: number;
   change_threshold_percentage: number;
   minimum_daily_change: number;
   minimum_baseline_units: number;
+
   total_product_warehouse_pairs_analyzed: number;
+  pairs_used_for_anomaly_analysis: number;
   excluded_low_baseline_count: number;
+
+  data_freshness: DemandDataFreshness;
+  total_incomplete_pairs: number;
+  incomplete_data: IncompleteDemandPair[];
+
   total_anomalies: number;
+
   anomaly_summary: {
     demand_spikes: number;
     demand_drops: number;
@@ -266,5 +305,6 @@ export interface DemandResponse {
     high: number;
     medium: number;
   };
+
   data: DemandAnomaly[];
 }
