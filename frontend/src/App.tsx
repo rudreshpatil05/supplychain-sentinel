@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleDollarSign,
+  GitCompareArrows,
   LayoutDashboard,
   PackageCheck,
   RefreshCw,
@@ -33,10 +34,12 @@ import InventoryWorkspace from "./components/InventoryWorkspace";
 import ShipmentsWorkspace from "./components/ShipmentsWorkspace";
 import ReplenishmentWorkspace from "./components/ReplenishmentWorkspace";
 import SuppliersWorkspace from "./components/SuppliersWorkspace";
+import RecoveryWorkspace from "./components/RecoveryWorkspace";
 
 import {
   getDemandAnomalies,
   getInventoryRisks,
+  getRecoveryScenarios,
   getReplenishmentRecommendations,
   getShipmentDisruptions,
   getShipmentImpact,
@@ -47,6 +50,7 @@ import type {
   DemandResponse,
   ImpactResponse,
   InventoryResponse,
+  RecoveryResponse,
   ReplenishmentResponse,
   ShipmentResponse,
   SupplierResponse,
@@ -69,6 +73,7 @@ interface DashboardData {
   replenishment?: ReplenishmentResponse;
   suppliers?: SupplierResponse;
   demand?: DemandResponse;
+  recovery?: RecoveryResponse;
 }
 
 type ModuleKey = keyof DashboardData;
@@ -188,6 +193,7 @@ async function fetchDashboardData(): Promise<DashboardFetchResult> {
     getReplenishmentRecommendations(),
     getSupplierPerformance(),
     getDemandAnomalies(),
+    getRecoveryScenarios(),
   ]);
 
   const keys: ModuleKey[] = [
@@ -197,6 +203,7 @@ async function fetchDashboardData(): Promise<DashboardFetchResult> {
     "replenishment",
     "suppliers",
     "demand",
+    "recovery",
   ];
 
   const data: DashboardData = {};
@@ -241,6 +248,10 @@ async function fetchDashboardData(): Promise<DashboardFetchResult> {
 
       case "demand":
         data.demand = result.value as DemandResponse;
+        break;
+
+      case "recovery":
+        data.recovery = result.value as RecoveryResponse;
         break;
     }
   });
@@ -351,6 +362,7 @@ function App() {
   const replenishment = data.replenishment;
   const suppliers = data.suppliers;
   const demand = data.demand;
+  const recovery = data.recovery;
 
   // ------------------------------------------------
   // KPI CALCULATIONS
@@ -380,9 +392,9 @@ function App() {
 
   const hasAnyData = Object.keys(data).length > 0;
 
-  // ------------------------------------------------
+  // --------------------------------------------------
   // SIDEBAR NAVIGATION
-  // ------------------------------------------------
+  // --------------------------------------------------
 
   const navigation = [
     { label: "Overview", icon: LayoutDashboard },
@@ -391,11 +403,12 @@ function App() {
     { label: "Replenishment", icon: PackageCheck },
     { label: "Suppliers", icon: Building2 },
     { label: "Demand analysis", icon: TrendingUp },
+    { label: "Recovery", icon: GitCompareArrows },
   ];
 
-  // ------------------------------------------------
+  // --------------------------------------------------
   // RENDER
-  // ------------------------------------------------
+  // --------------------------------------------------
 
   return (
     <div className="app-shell">
@@ -452,6 +465,14 @@ function App() {
                   delayedShipments > 0 && (
                     <span className="nav-count">
                       {delayedShipments}
+                    </span>
+                  )}
+
+                {item.label === "Recovery" &&
+                  recovery &&
+                  recovery.total_delayed_shipments_analyzed > 0 && (
+                    <span className="nav-count">
+                      {recovery.total_delayed_shipments_analyzed}
                     </span>
                   )}
               </button>
@@ -1034,6 +1055,18 @@ function App() {
             ) : (
               <section className="panel">
                 <ModuleError message={errors.suppliers} />
+              </section>
+            )
+          )}
+
+          {/* RECOVERY WORKSPACE */}
+
+          {activePage === "Recovery" && !loading && (
+            recovery ? (
+              <RecoveryWorkspace recovery={recovery} />
+            ) : (
+              <section className="panel">
+                <ModuleError message={errors.recovery} />
               </section>
             )
           )}

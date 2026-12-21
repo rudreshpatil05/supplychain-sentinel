@@ -11,7 +11,7 @@ from app.api.impact import router as impact_router
 from app.api.replenishment import router as replenishment_router
 from app.api.suppliers import router as suppliers_router
 from app.api.demand import router as demand_router
-
+from app.api import recovery
 
 app = FastAPI(
     title=settings.app_name,
@@ -36,7 +36,7 @@ app.include_router(impact_router)
 app.include_router(replenishment_router)
 app.include_router(suppliers_router)
 app.include_router(demand_router)
-
+app.include_router(recovery.router)
 
 @app.get("/")
 def root():

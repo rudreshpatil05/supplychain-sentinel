@@ -1,6 +1,19 @@
-﻿export type RiskLevel = "Critical" | "High" | "Medium" | "Low";
-export type Severity = "Critical" | "High" | "Medium" | "Low" | "None" | "Unknown";
+﻿
+export type RiskLevel = "Critical" | "High" | "Medium" | "Low";
+
+export type Severity =
+  | "Critical"
+  | "High"
+  | "Medium"
+  | "Low"
+  | "None"
+  | "Unknown";
+
 export type Priority = "Critical" | "High" | "Medium" | "Low";
+
+// ============================================
+// INVENTORY
+// ============================================
 
 export interface InventoryRisk {
   product_id: number;
@@ -33,6 +46,10 @@ export interface InventoryResponse {
   data: InventoryRisk[];
 }
 
+// ============================================
+// SHIPMENTS
+// ============================================
+
 export interface ShipmentDisruption {
   shipment_id: number;
   tracking_reference: string;
@@ -43,28 +60,33 @@ export interface ShipmentDisruption {
   severity: Severity;
   expected_delivery_date: string | null;
   actual_delivery_date: string | null;
+
   purchase_order: {
     id: number;
     po_number: string;
     ordered_quantity: number;
     status: string;
   };
+
   product: {
     id: number;
     sku: string;
     name: string;
   };
+
   supplier: {
     id: number;
     code: string;
     name: string;
     reliability_score: number;
   };
+
   warehouse: {
     id: number;
     code: string;
     city: string;
   };
+
   inventory_impact: {
     available_stock: number | null;
     average_daily_demand: number | null;
@@ -76,14 +98,20 @@ export interface ShipmentResponse {
   total_shipments: number;
   disrupted_shipments: number;
   on_time_or_in_transit: number;
+
   severity_summary: {
     critical: number;
     high: number;
     medium: number;
     none: number;
   };
+
   data: ShipmentDisruption[];
 }
+
+// ============================================
+// SHIPMENT IMPACT
+// ============================================
 
 export interface ShipmentImpact {
   shipment_id: number;
@@ -92,11 +120,14 @@ export interface ShipmentImpact {
   delay_days: number;
   severity: Severity;
   expected_delivery_date: string | null;
+
   purchase_order: Record<string, unknown>;
   product: Record<string, unknown>;
   supplier: Record<string, unknown>;
   warehouse: Record<string, unknown>;
+
   inventory_impact_level: Severity;
+
   inventory_impact: {
     available_stock: number | null;
     average_daily_demand: number | null;
@@ -105,11 +136,13 @@ export interface ShipmentImpact {
     projected_stock_after_scenario: number | null;
     estimated_remaining_days_of_cover: number | null;
   };
+
   impact_reason: string;
 }
 
 export interface ImpactResponse {
   total_delayed_shipments_analyzed: number;
+
   impact_summary: {
     critical: number;
     high: number;
@@ -117,9 +150,14 @@ export interface ImpactResponse {
     low: number;
     unknown: number;
   };
+
   scenario_assumption: string;
   data: ShipmentImpact[];
 }
+
+// ============================================
+// SUPPLIER
+// ============================================
 
 export interface SupplierCandidate {
   supplier_id: number;
@@ -131,6 +169,7 @@ export interface SupplierCandidate {
   lead_time_days: number;
   minimum_order_quantity: number;
   is_preferred: boolean;
+
   delivery_performance: {
     completed_deliveries: number;
     on_time_delivery_rate: number;
@@ -141,66 +180,8 @@ export interface SupplierCandidate {
     evidence_confidence: number;
     evidence_level: string;
   };
+
   warnings: string[];
-}
-
-export interface ReplenishmentRecommendation {
-  product_id: number;
-  sku: string;
-  product_name: string;
-  warehouse_id: number;
-  warehouse_code: string;
-  warehouse_city: string;
-  priority: Priority;
-  current_risk_level: RiskLevel;
-  available_stock: number;
-  incoming_stock: {
-    ordered: number;
-    in_transit: number;
-    delayed: number;
-    overdue_unconfirmed: number;
-    total_outstanding: number;
-    dependable_incoming: number;
-  };
-  planning_inventory_position: number;
-  average_daily_demand: number;
-  baseline_average_daily_demand: number;
-  demand_adjustment_applied: boolean;
-  demand_anomaly: Record<string, unknown> | null;
-  estimated_supplier_lead_time_days: number;
-  review_period_days: number;
-  projected_days_of_cover: number | null;
-  target_stock: number;
-  raw_recommended_quantity: number;
-  minimum_order_quantity: number;
-  moq_applied: boolean;
-  moq_adjustment_quantity: number;
-  recommended_quantity: number;
-  unit_cost: number;
-  estimated_order_cost: number;
-  selected_supplier: SupplierCandidate | null;
-  alternative_suppliers: SupplierCandidate[];
-  supplier_selection_status: string;
-  supplier_selection_method: string;
-  reason: string;
-}
-
-export interface ReplenishmentResponse {
-  period_days: number;
-  review_period_days: number;
-  estimated_supplier_lead_time_days: number;
-  lead_time_method: string;
-  total_recommendations: number;
-  mapped_supplier_recommendations: number;
-  fallback_supplier_recommendations: number;
-  priority_summary: {
-    critical: number;
-    high: number;
-    medium: number;
-  };
-  total_estimated_order_cost: number;
-  scenario_notes: string[];
-  data: ReplenishmentRecommendation[];
 }
 
 export interface SupplierPerformance {
@@ -229,6 +210,85 @@ export interface SupplierResponse {
   data: SupplierPerformance[];
 }
 
+// ============================================
+// REPLENISHMENT
+// ============================================
+
+export interface ReplenishmentRecommendation {
+  product_id: number;
+  sku: string;
+  product_name: string;
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_city: string;
+
+  priority: Priority;
+  current_risk_level: RiskLevel;
+
+  available_stock: number;
+
+  incoming_stock: {
+    ordered: number;
+    in_transit: number;
+    delayed: number;
+    overdue_unconfirmed: number;
+    total_outstanding: number;
+    dependable_incoming: number;
+  };
+
+  planning_inventory_position: number;
+  average_daily_demand: number;
+  baseline_average_daily_demand: number;
+  demand_adjustment_applied: boolean;
+  demand_anomaly: Record<string, unknown> | null;
+
+  estimated_supplier_lead_time_days: number;
+  review_period_days: number;
+  projected_days_of_cover: number | null;
+
+  target_stock: number;
+  raw_recommended_quantity: number;
+  minimum_order_quantity: number;
+  moq_applied: boolean;
+  moq_adjustment_quantity: number;
+  recommended_quantity: number;
+
+  unit_cost: number;
+  estimated_order_cost: number;
+
+  selected_supplier: SupplierCandidate | null;
+  alternative_suppliers: SupplierCandidate[];
+
+  supplier_selection_status: string;
+  supplier_selection_method: string;
+  reason: string;
+}
+
+export interface ReplenishmentResponse {
+  period_days: number;
+  review_period_days: number;
+  estimated_supplier_lead_time_days: number;
+  lead_time_method: string;
+
+  total_recommendations: number;
+  mapped_supplier_recommendations: number;
+  fallback_supplier_recommendations: number;
+
+  priority_summary: {
+    critical: number;
+    high: number;
+    medium: number;
+  };
+
+  total_estimated_order_cost: number;
+  scenario_notes: string[];
+  data: ReplenishmentRecommendation[];
+}
+
+// ============================================
+// DEMAND ANALYSIS
+// ============================================
+
 export interface DemandAnomaly {
   product_id: number;
   sku: string;
@@ -236,27 +296,34 @@ export interface DemandAnomaly {
   warehouse_id: number;
   warehouse_code: string;
   warehouse_city: string;
+
   anomaly_type: string;
   direction: "Increase" | "Decrease";
   severity: Severity;
+
   baseline_period_days: number;
   recent_period_days: number;
+
   baseline_units_sold: number;
   recent_units_sold: number;
+
   baseline_daily_demand: number;
   recent_daily_demand: number;
+
   change_percentage: number;
   absolute_daily_change: number;
   reason: string;
 }
 
-
 export interface DemandDataFreshness {
-  status: "current" | "degraded";
+  status: "current" | "stale" | "incomplete";
+
   latest_sale_date: string | null;
   days_since_latest_sale: number | null;
+
   recent_days_expected: number;
   baseline_days_expected: number;
+
   total_pairs: number;
   current_pairs: number;
   stale_pairs: number;
@@ -266,19 +333,25 @@ export interface DemandDataFreshness {
 export interface IncompleteDemandPair {
   product_id: number;
   sku: string;
-  product_name: string;
+  product_name?: string;
+
   warehouse_id: number;
   warehouse_code: string;
   warehouse_city: string;
+
   status: "stale" | "incomplete";
+
   latest_sale_date: string | null;
+
   recent_days_expected: number;
   recent_days_covered: number;
   missing_recent_days: number;
+
   baseline_days_expected: number;
   baseline_days_covered: number;
   missing_baseline_days: number;
-  reason: string;
+
+  reason?: string;
 }
 
 export interface DemandResponse {
@@ -293,6 +366,7 @@ export interface DemandResponse {
   excluded_low_baseline_count: number;
 
   data_freshness: DemandDataFreshness;
+
   total_incomplete_pairs: number;
   incomplete_data: IncompleteDemandPair[];
 
@@ -307,4 +381,136 @@ export interface DemandResponse {
   };
 
   data: DemandAnomaly[];
+}
+
+// ============================================
+// RECOVERY SCENARIOS
+// ============================================
+
+export type RecoveryStrategy =
+  | "wait_for_shipment"
+  | "alternative_supplier"
+  | "warehouse_transfer";
+
+export interface RecoverySupplier {
+  supplier_id: number;
+  supplier_code: string | null;
+  supplier_name: string;
+  ranking_score: number | null;
+  rank: number | null;
+}
+
+export interface RecoveryWarehouse {
+  warehouse_id: number;
+  warehouse_code: string | null;
+  warehouse_city: string | null;
+}
+
+export interface RecoverySupplierEvidence {
+  completed_deliveries: number | null;
+  evidence_level: string | null;
+  overdue_open_shipments: number | null;
+}
+
+export interface RecoveryScenario {
+  strategy: RecoveryStrategy;
+
+  title: string;
+  description: string;
+
+  estimated_cost: number | null;
+  cost_status: string;
+
+  estimated_recovery_days: number | null;
+  recovery_time_status: string;
+
+  stockout_risk: string;
+
+  // Wait-for-shipment details
+  delay_days?: number | null;
+  projected_stock?: number | null;
+  estimated_remaining_days_of_cover?: number | null;
+
+  // Alternative supplier details
+  supplier?: RecoverySupplier;
+
+  raw_recommended_quantity?: number;
+  recommended_quantity?: number;
+
+  available_stock?: number;
+  dependable_incoming_stock?: number;
+  planning_inventory_position?: number;
+
+  minimum_order_quantity?: number;
+  moq_applied?: boolean;
+  unit_cost?: number;
+
+  supplier_evidence?: RecoverySupplierEvidence;
+
+  // Warehouse transfer details
+  source_warehouse?: RecoveryWarehouse;
+  destination_warehouse?: RecoveryWarehouse;
+
+  recommended_transfer_quantity?: number;
+  recipient_estimated_need?: number;
+
+  donor_available_stock?: number;
+  donor_daily_demand?: number;
+  donor_protected_stock?: number;
+
+  remaining_donor_stock_after_transfer?: number;
+
+  // Decision explanation
+  assumptions: string[];
+  evidence: string[];
+}
+
+export interface RecoveryShipment {
+  shipment_id: number;
+  tracking_reference: string;
+  delay_days: number;
+  severity: Severity;
+
+  product: {
+    id: number;
+    sku: string;
+    name: string;
+  };
+
+  supplier: {
+    id: number;
+    code: string;
+    name: string;
+    reliability_score: number | null;
+  };
+
+  warehouse: {
+    id: number;
+    code: string;
+    city: string;
+  };
+
+  current_inventory_impact: string;
+
+  scenario_count: number;
+  scenarios: RecoveryScenario[];
+
+  decision_note: string;
+}
+
+export interface RecoveryResponse {
+  period_days: number;
+
+  total_delayed_shipments_analyzed: number;
+  total_scenarios: number;
+
+  strategy_summary: {
+    wait_for_shipment: number;
+    alternative_supplier: number;
+    warehouse_transfer: number;
+  };
+
+  read_only: boolean;
+
+  data: RecoveryShipment[];
 }
