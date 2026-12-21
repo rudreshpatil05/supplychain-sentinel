@@ -35,8 +35,10 @@ import ShipmentsWorkspace from "./components/ShipmentsWorkspace";
 import ReplenishmentWorkspace from "./components/ReplenishmentWorkspace";
 import SuppliersWorkspace from "./components/SuppliersWorkspace";
 import RecoveryWorkspace from "./components/RecoveryWorkspace";
+import AlertWorkspace from "./components/AlertWorkspace";
 
 import {
+  getAlerts,
   getDemandAnomalies,
   getInventoryRisks,
   getRecoveryScenarios,
@@ -47,6 +49,7 @@ import {
 } from "./lib/api";
 
 import type {
+  AlertResponse,
   DemandResponse,
   ImpactResponse,
   InventoryResponse,
@@ -74,6 +77,7 @@ interface DashboardData {
   suppliers?: SupplierResponse;
   demand?: DemandResponse;
   recovery?: RecoveryResponse;
+  alerts?: AlertResponse;
 }
 
 type ModuleKey = keyof DashboardData;
@@ -194,6 +198,7 @@ async function fetchDashboardData(): Promise<DashboardFetchResult> {
     getSupplierPerformance(),
     getDemandAnomalies(),
     getRecoveryScenarios(),
+    getAlerts(),
   ]);
 
   const keys: ModuleKey[] = [
@@ -204,6 +209,7 @@ async function fetchDashboardData(): Promise<DashboardFetchResult> {
     "suppliers",
     "demand",
     "recovery",
+    "alerts",
   ];
 
   const data: DashboardData = {};
@@ -252,6 +258,10 @@ async function fetchDashboardData(): Promise<DashboardFetchResult> {
 
       case "recovery":
         data.recovery = result.value as RecoveryResponse;
+        break;
+
+      case "alerts":
+        data.alerts = result.value as AlertResponse;
         break;
     }
   });
@@ -363,6 +373,7 @@ function App() {
   const suppliers = data.suppliers;
   const demand = data.demand;
   const recovery = data.recovery;
+  const alerts = data.alerts;
 
   // ------------------------------------------------
   // KPI CALCULATIONS
@@ -398,6 +409,7 @@ function App() {
 
   const navigation = [
     { label: "Overview", icon: LayoutDashboard },
+    { label: "Alerts", icon: Bell },
     { label: "Inventory", icon: Boxes },
     { label: "Shipments", icon: Truck },
     { label: "Replenishment", icon: PackageCheck },
@@ -460,6 +472,12 @@ function App() {
                 <Icon size={18} />
 
                 <span>{item.label}</span>
+
+                {item.label === "Alerts" && alerts && (
+                  <span className="nav-count">
+                    {alerts.total_alerts}
+                  </span>
+                )}
 
                 {item.label === "Shipments" &&
                   delayedShipments > 0 && (
@@ -534,7 +552,8 @@ function App() {
             >
               <Bell size={18} />
 
-              {delayedShipments > 0 && (
+              {((alerts?.severity_summary.Critical ?? 0) +
+                (alerts?.severity_summary.High ?? 0)) > 0 && (
                 <span className="notification-dot" />
               )}
             </button>
@@ -1067,6 +1086,18 @@ function App() {
             ) : (
               <section className="panel">
                 <ModuleError message={errors.recovery} />
+              </section>
+            )
+          )}
+
+          {/* CONTROL TOWER ALERTS WORKSPACE */}
+
+          {activePage === "Alerts" && !loading && (
+            alerts ? (
+              <AlertWorkspace alerts={alerts} />
+            ) : (
+              <section className="panel">
+                <ModuleError message={errors.alerts} />
               </section>
             )
           )}

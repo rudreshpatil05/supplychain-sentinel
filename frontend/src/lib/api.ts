@@ -1,5 +1,6 @@
 ﻿
 import type {
+  AlertResponse,
   DemandResponse,
   ImpactResponse,
   InventoryResponse,
@@ -9,10 +10,14 @@ import type {
   SupplierResponse,
 } from "../types/api";
 
+// ============================================
+// API CONFIGURATION
+// ============================================
+
 const API_BASE_URL = "/api/v1";
 
 // ============================================
-// COMMON API REQUEST FUNCTION
+// COMMON API REQUEST HANDLER
 // ============================================
 
 async function apiGet<T>(endpoint: string): Promise<T> {
@@ -40,6 +45,13 @@ async function apiGet<T>(endpoint: string): Promise<T> {
 
   return (await response.json()) as T;
 }
+
+// ============================================
+// CONTROL TOWER ALERTS API
+// ============================================
+
+export const getAlerts = () =>
+  apiGet<AlertResponse>("/alerts?period_days=30");
 
 // ============================================
 // INVENTORY API

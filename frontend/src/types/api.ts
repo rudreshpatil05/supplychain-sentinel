@@ -514,3 +514,63 @@ export interface RecoveryResponse {
 
   data: RecoveryShipment[];
 }
+
+
+export type AlertCategory =
+  | "inventory"
+  | "shipment"
+  | "demand"
+  | "replenishment";
+
+export interface AlertEntity {
+  id: number | null;
+  sku?: string;
+  name?: string;
+  code?: string;
+  city?: string;
+}
+
+export interface ControlTowerAlert {
+  id: string;
+  source: string;
+  category: AlertCategory;
+  severity: Severity;
+  title: string;
+  message: string;
+  entity_id: string;
+
+  product: AlertEntity;
+  warehouse: AlertEntity;
+
+  recommended_action: string;
+  evidence: string[];
+  details: Record<string, unknown>;
+}
+
+export interface AlertSeveritySummary {
+  Critical: number;
+  High: number;
+  Medium: number;
+  Low: number;
+}
+
+export interface AlertCategorySummary {
+  inventory: number;
+  shipment: number;
+  demand: number;
+  replenishment: number;
+}
+
+export interface AlertResponse {
+  period_days: number;
+  total_alerts: number;
+
+  severity_summary: AlertSeveritySummary;
+  category_summary: AlertCategorySummary;
+
+  data: ControlTowerAlert[];
+
+  read_only: boolean;
+  decision_note: string;
+}
+
