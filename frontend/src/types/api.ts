@@ -574,3 +574,66 @@ export interface AlertResponse {
   decision_note: string;
 }
 
+
+export type ForecastModel =
+  | "naive"
+  | "moving_average"
+  | "trend_adjusted";
+
+export type ForecastFreshness =
+  | "current"
+  | "recent"
+  | "stale";
+
+export interface ForecastModelEvaluation {
+  model: ForecastModel;
+  folds: number;
+  training_days_min: number;
+  training_days_max: number;
+  test_days_per_fold: number;
+  total_test_observations: number;
+  mae: number;
+  rmse: number;
+  wape_percentage: number | null;
+}
+
+export interface DemandForecastPoint {
+  day: number;
+  forecast_date: string;
+  predicted_demand: number;
+}
+
+export interface DemandForecast {
+  product_id: number;
+  sku: string;
+  product_name: string;
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_city: string;
+  historical_days: number;
+  first_sales_date: string;
+  last_sales_date: string;
+  data_freshness: ForecastFreshness;
+  days_since_latest_sale: number;
+  selected_model: ForecastModel;
+  selection_reason: string;
+  evaluation: ForecastModelEvaluation[];
+  forecast: DemandForecastPoint[];
+  total_forecast_demand: number;
+  average_daily_forecast: number;
+}
+
+export interface ForecastResponse {
+  forecast_horizon_days: number;
+  history_window_days: number;
+  backtest_days: number;
+  total_product_warehouse_pairs: number;
+  successful_forecasts: number;
+  insufficient_history_count: number;
+  latest_overall_sales_date: string | null;
+  data_freshness: ForecastFreshness;
+  read_only: boolean;
+  model_selection_method: string;
+  data: DemandForecast[];
+  insufficient_history: unknown[];
+}

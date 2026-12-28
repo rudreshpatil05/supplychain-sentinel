@@ -1,7 +1,7 @@
-﻿
-import type {
+﻿import type {
   AlertResponse,
   DemandResponse,
+  ForecastResponse,
   ImpactResponse,
   InventoryResponse,
   RecoveryResponse,
@@ -9,7 +9,6 @@ import type {
   ShipmentResponse,
   SupplierResponse,
 } from "../types/api";
-
 // ============================================
 // API CONFIGURATION
 // ============================================
@@ -97,3 +96,9 @@ export const getDemandAnomalies = () =>
 
 export const getRecoveryScenarios = () =>
   apiGet<RecoveryResponse>("/recovery/scenarios?period_days=30");
+
+export const getDemandForecasts = () =>
+  apiGet<ForecastResponse>(
+    "/forecast/demand?forecast_days=7",
+  );
+
