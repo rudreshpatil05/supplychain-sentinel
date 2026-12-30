@@ -1,6 +1,10 @@
-﻿import type {
+﻿
+import type {
   AlertResponse,
   DemandResponse,
+  DecisionAuditListResponse,
+  DecisionAuditReviewPayload,
+  DecisionAuditSummary,
   ForecastResponse,
   ImpactResponse,
   InventoryResponse,
@@ -9,6 +13,7 @@
   ShipmentResponse,
   SupplierResponse,
 } from "../types/api";
+
 // ============================================
 // API CONFIGURATION
 // ============================================
@@ -19,8 +24,14 @@ const API_BASE_URL = "/api/v1";
 // COMMON API REQUEST HANDLER
 // ============================================
 
-async function apiGet<T>(endpoint: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`);
+async function apiRequest<T>(
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(
+    `${API_BASE_URL}${endpoint}`,
+    options,
+  );
 
   if (!response.ok) {
     let message = `API request failed (${response.status})`;
@@ -43,6 +54,23 @@ async function apiGet<T>(endpoint: string): Promise<T> {
   }
 
   return (await response.json()) as T;
+}
+
+async function apiGet<T>(endpoint: string): Promise<T> {
+  return apiRequest<T>(endpoint);
+}
+
+async function apiPatch<T>(
+  endpoint: string,
+  body: unknown,
+): Promise<T> {
+  return apiRequest<T>(endpoint, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
 }
 
 // ============================================
@@ -102,3 +130,37 @@ export const getDemandForecasts = () =>
     "/forecast/demand?forecast_days=7",
   );
 
+// ============================================
+// DECISION AUDIT API
+// ============================================
+
+export const getDecisionAudits = (
+  status?: string,
+  skip = 0,
+  limit = 50,
+) => {
+  const params = new URLSearchParams({
+    skip: String(skip),
+    limit: String(limit),
+  });
+
+  if (status && status !== "All") {
+    params.set("status", status);
+  }
+
+  return apiGet<DecisionAuditListResponse>(
+    `/audits?${params.toString()}`,
+  );
+};
+
+export const getDecisionAuditSummary = () =>
+  apiGet<DecisionAuditSummary>("/audits/summary");
+
+export const reviewDecisionAudit = (
+  auditId: number,
+  payload: DecisionAuditReviewPayload,
+) =>
+  apiPatch<import("../types/api").DecisionAudit>(
+    `/audits/${auditId}/review`,
+    payload,
+  );

@@ -637,3 +637,64 @@ export interface ForecastResponse {
   data: DemandForecast[];
   insufficient_history: unknown[];
 }
+
+
+// ============================================
+// DECISION AUDIT
+// ============================================
+
+export type DecisionAuditStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "dismissed";
+
+export interface DecisionAuditEvidence {
+  [key: string]: unknown;
+}
+
+export interface DecisionAudit {
+  id: number;
+
+  decision_type: string;
+  entity_type: string;
+  entity_id: string;
+
+  recommendation: string;
+
+  evidence: DecisionAuditEvidence[];
+  assumptions: string[];
+
+  status: DecisionAuditStatus;
+
+  reviewer: string | null;
+  review_notes: string | null;
+
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+export interface DecisionAuditListResponse {
+  total: number;
+  skip: number;
+  limit: number;
+  data: DecisionAudit[];
+}
+
+export interface DecisionAuditSummary {
+  total: number;
+
+  status_summary: {
+    pending: number;
+    approved: number;
+    rejected: number;
+    dismissed: number;
+  };
+}
+
+export interface DecisionAuditReviewPayload {
+  status: Exclude<DecisionAuditStatus, "pending">;
+  reviewer: string;
+  review_notes?: string | null;
+}
+
