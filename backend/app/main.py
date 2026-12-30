@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import forecast
 
 from app.api import alerts
-
+from app.api import audits
 from app.core.config import settings
 from app.core.database import check_database_connection
 
@@ -43,7 +43,7 @@ app.include_router(demand_router)
 app.include_router(recovery.router)
 app.include_router(alerts.router)
 app.include_router(forecast.router)
-
+app.include_router(audits.router)
 
 @app.get("/")
 def root():
