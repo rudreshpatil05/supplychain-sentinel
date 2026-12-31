@@ -1,7 +1,7 @@
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-
+from app.api import network
 from app.api import forecast
 
 from app.api import alerts
@@ -44,6 +44,8 @@ app.include_router(recovery.router)
 app.include_router(alerts.router)
 app.include_router(forecast.router)
 app.include_router(audits.router)
+app.include_router(network.router)
+
 
 @app.get("/")
 def root():
