@@ -7,6 +7,7 @@ import type {
   DecisionAuditSummary,
   ForecastResponse,
   ImpactResponse,
+  InventoryNetworkOptimizationResponse,
   InventoryResponse,
   RecoveryResponse,
   ReplenishmentResponse,
@@ -163,4 +164,16 @@ export const reviewDecisionAudit = (
   apiPatch<import("../types/api").DecisionAudit>(
     `/audits/${auditId}/review`,
     payload,
+  );
+
+  // ============================================
+// INVENTORY NETWORK OPTIMIZATION API
+// ============================================
+
+export const getInventoryNetworkOptimization = (
+  periodDays = 30,
+  planningDays = 7,
+) =>
+  apiGet<InventoryNetworkOptimizationResponse>(
+    `/network/optimization?period_days=${periodDays}&planning_days=${planningDays}`,
   );

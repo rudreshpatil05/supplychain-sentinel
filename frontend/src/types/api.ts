@@ -698,3 +698,97 @@ export interface DecisionAuditReviewPayload {
   review_notes?: string | null;
 }
 
+
+// ============================================
+// INVENTORY NETWORK OPTIMIZATION
+// ============================================
+
+export interface NetworkWarehouse {
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_city: string;
+  quantity_on_hand: number;
+  quantity_reserved: number;
+  available_stock: number;
+  units_sold_in_period: number;
+  average_daily_demand: number;
+  days_of_cover: number | null;
+  safety_stock: number;
+  protected_stock: number;
+  dependable_incoming_stock: number;
+  planning_inventory_position: number;
+  transferable_surplus: number;
+  recipient_shortage: number;
+}
+
+export interface TransferWarehouseReference {
+  warehouse_id: number;
+  warehouse_code: string;
+  warehouse_city: string;
+}
+
+export interface NetworkTransferRecommendation {
+  product_id: number;
+  sku: string;
+  product_name: string;
+
+  source_warehouse: TransferWarehouseReference;
+  destination_warehouse: TransferWarehouseReference;
+
+  recommended_transfer_quantity: number;
+
+  donor_available_stock: number;
+  donor_protected_stock: number;
+  remaining_donor_stock_after_transfer: number;
+
+  recipient_available_stock: number;
+  recipient_dependable_incoming_stock: number;
+  recipient_original_shortage: number;
+  recipient_remaining_shortage: number;
+
+  donor_daily_demand: number;
+  recipient_daily_demand: number;
+
+  estimated_transfer_value: number;
+  transfer_cost_status: string;
+
+  assumptions: string[];
+  evidence: string[];
+}
+
+export interface ProductNetworkResult {
+  product_id: number;
+  sku: string;
+  product_name: string;
+
+  warehouse_count: number;
+
+  total_available_stock: number;
+  total_dependable_incoming_stock: number;
+  total_transferable_surplus: number;
+  total_recipient_shortage: number;
+  uncovered_shortage_after_recommendations: number;
+
+  warehouses: NetworkWarehouse[];
+  recommendations: NetworkTransferRecommendation[];
+}
+
+export interface InventoryNetworkOptimizationResponse {
+  period_days: number;
+  planning_days: number;
+
+  total_products_analyzed: number;
+  total_warehouses_analyzed: number;
+  total_product_warehouse_records_analyzed: number;
+
+  total_transfer_recommendations: number;
+  total_recommended_transfer_units: number;
+  total_estimated_transfer_inventory_value: number;
+
+  read_only: boolean;
+  optimization_method: string;
+
+  data: ProductNetworkResult[];
+  recommendations: NetworkTransferRecommendation[];
+  limitations: string[];
+}
