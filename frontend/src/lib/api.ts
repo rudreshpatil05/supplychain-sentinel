@@ -13,6 +13,8 @@ import type {
   ReplenishmentResponse,
   ShipmentResponse,
   SupplierResponse,
+  InventoryTransferSimulationRequest,
+  InventoryTransferSimulationResponse,
 } from "../types/api";
 
 // ============================================
@@ -166,6 +168,20 @@ export const reviewDecisionAudit = (
     payload,
   );
 
+  async function apiPost<T>(
+    endpoint: string,
+    body: unknown,
+  ): Promise<T> {
+    return apiRequest<T>(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+
   // ============================================
 // INVENTORY NETWORK OPTIMIZATION API
 // ============================================
@@ -176,4 +192,17 @@ export const getInventoryNetworkOptimization = (
 ) =>
   apiGet<InventoryNetworkOptimizationResponse>(
     `/network/optimization?period_days=${periodDays}&planning_days=${planningDays}`,
+  );
+
+
+// ============================================
+// INVENTORY TRANSFER SIMULATION API
+// ============================================
+
+export const simulateInventoryTransfer = (
+  payload: InventoryTransferSimulationRequest,
+) =>
+  apiPost<InventoryTransferSimulationResponse>(
+    "/network/simulate-transfer",
+    payload,
   );

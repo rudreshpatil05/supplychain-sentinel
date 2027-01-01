@@ -792,3 +792,51 @@ export interface InventoryNetworkOptimizationResponse {
   recommendations: NetworkTransferRecommendation[];
   limitations: string[];
 }
+
+
+// ============================================
+// INVENTORY TRANSFER SIMULATION
+// ============================================
+
+export interface InventoryTransferSimulationRequest {
+  product_id: number;
+  source_warehouse_id: number;
+  destination_warehouse_id: number;
+  proposed_quantity: number;
+  period_days: number;
+  planning_days: number;
+}
+
+export interface InventoryTransferSimulationResponse {
+  product_id: number;
+  sku: string;
+  product_name: string;
+
+  source_warehouse_code: string;
+  destination_warehouse_code: string;
+
+  proposed_quantity: number;
+
+  donor_available_stock_before: number;
+  donor_protected_stock: number;
+  donor_transferable_surplus: number;
+  donor_available_stock_after: number;
+  donor_remaining_surplus: number;
+  donor_protected_stock_shortfall: number;
+
+  recipient_available_stock_before: number;
+  recipient_dependable_incoming_stock: number;
+  recipient_original_shortage: number;
+  recipient_available_stock_after: number;
+  recipient_planning_inventory_position_after: number;
+  recipient_remaining_shortage: number;
+
+  estimated_transfer_inventory_value: number;
+
+  feasible: boolean;
+  feasibility_reasons: string[];
+
+  read_only: boolean;
+  assumptions: string[];
+  evidence: string[];
+}
