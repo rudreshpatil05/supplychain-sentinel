@@ -6,6 +6,9 @@ from app.core.database import get_db
 from app.services.supplier_performance import (
     get_supplier_performance,
 )
+from app.services.supplier_risk_intelligence import (
+    get_supplier_risk_intelligence,
+)
 
 
 router = APIRouter(
@@ -71,3 +74,14 @@ def get_product_supplier_ranking(
         )
 
     return result
+
+@router.get("/risk")
+def get_supplier_risk_report(
+    db: Session = Depends(get_db),
+):
+    """
+    Return risk assessments for all suppliers.
+    This endpoint is read-only.
+    """
+
+    return get_supplier_risk_intelligence(db)
