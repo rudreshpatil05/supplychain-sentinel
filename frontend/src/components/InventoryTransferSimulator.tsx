@@ -3,11 +3,13 @@ import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 
 import {
+  createDecisionAudit,
   getInventoryNetworkOptimization,
   simulateInventoryTransfer,
 } from "../lib/api";
 
 import type {
+  DecisionAuditCreatePayload,
   InventoryNetworkOptimizationResponse,
   InventoryTransferSimulationResponse,
   ProductNetworkResult,
@@ -221,6 +223,11 @@ export default function InventoryTransferSimulator() {
   const [simulating, setSimulating] = useState(false);
   const [error, setError] = useState("");
 
+  // Decision audit state
+  const [savingAudit, setSavingAudit] = useState(false);
+  const [auditSavedId, setAuditSavedId] = useState<number | null>(null);
+  const [auditError, setAuditError] = useState("");
+
   useEffect(() => {
     let active = true;
 
@@ -299,6 +306,8 @@ export default function InventoryTransferSimulator() {
     setSelectedProductId(productId);
     setResult(null);
     setError("");
+    setAuditSavedId(null);
+    setAuditError("");
 
     setSourceWarehouseId(
       String(product?.warehouses[0]?.warehouse_id ?? ""),
@@ -313,7 +322,9 @@ export default function InventoryTransferSimulator() {
     const proposedQuantity = Number(quantity);
 
     if (!selectedProductId || !sourceWarehouseId || !destinationWarehouseId) {
-      setError("Select a product, source warehouse, and destination warehouse.");
+      setError(
+        "Select a product, source warehouse, and destination warehouse.",
+      );
       return;
     }
 
@@ -330,6 +341,8 @@ export default function InventoryTransferSimulator() {
     setSimulating(true);
     setError("");
     setResult(null);
+    setAuditSavedId(null);
+    setAuditError("");
 
     try {
       const response = await simulateInventoryTransfer({
@@ -350,6 +363,84 @@ export default function InventoryTransferSimulator() {
       );
     } finally {
       setSimulating(false);
+    }
+  };
+
+  // Save a simulation result as a pending decision audit.
+  // This does not execute or approve the proposed transfer.
+  const handleSaveDecisionAudit = async () => {
+    if (!result || savingAudit || auditSavedId !== null) {
+      return;
+    }
+
+    setSavingAudit(true);
+    setAuditError("");
+
+    const payload: DecisionAuditCreatePayload = {
+      decision_type: "inventory_transfer_simulation",
+      entity_type: "product",
+      entity_id: result.sku,
+
+      recommendation: [
+        `${result.feasible ? "Feasible" : "Infeasible"} proposed transfer.`,
+        `Transfer ${result.proposed_quantity} units of ${result.sku}`,
+        `from ${result.source_warehouse_code}`,
+        `to ${result.destination_warehouse_code}.`,
+        ...result.feasibility_reasons,
+      ].join(" "),
+
+      evidence: [
+        {
+          product_name: result.product_name,
+          sku: result.sku,
+          source_warehouse_code: result.source_warehouse_code,
+          destination_warehouse_code: result.destination_warehouse_code,
+          proposed_quantity: result.proposed_quantity,
+          feasible: result.feasible,
+          feasibility_reasons: result.feasibility_reasons,
+
+          donor: {
+            available_stock_before: result.donor_available_stock_before,
+            protected_stock: result.donor_protected_stock,
+            transferable_surplus: result.donor_transferable_surplus,
+            available_stock_after: result.donor_available_stock_after,
+            protected_stock_shortfall:
+              result.donor_protected_stock_shortfall,
+          },
+
+          recipient: {
+            available_stock_before: result.recipient_available_stock_before,
+            dependable_incoming_stock:
+              result.recipient_dependable_incoming_stock,
+            original_shortage: result.recipient_original_shortage,
+            available_stock_after: result.recipient_available_stock_after,
+            remaining_shortage: result.recipient_remaining_shortage,
+            planning_inventory_position_after:
+              result.recipient_planning_inventory_position_after,
+          },
+
+          estimated_transfer_inventory_value:
+            result.estimated_transfer_inventory_value,
+
+          source_evidence: result.evidence,
+          read_only: result.read_only,
+        },
+      ],
+
+      assumptions: result.assumptions,
+    };
+
+    try {
+      const saved = await createDecisionAudit(payload);
+      setAuditSavedId(saved.id);
+    } catch (err) {
+      setAuditError(
+        err instanceof Error
+          ? err.message
+          : "Unable to save the decision record.",
+      );
+    } finally {
+      setSavingAudit(false);
     }
   };
 
@@ -377,6 +468,7 @@ export default function InventoryTransferSimulator() {
         <div style={styles.error}>
           {error || "Inventory network data is unavailable."}
         </div>
+
         <button
           type="button"
           style={styles.secondaryButton}
@@ -393,6 +485,7 @@ export default function InventoryTransferSimulator() {
       <header style={styles.header}>
         <div>
           <h2 style={styles.title}>Inventory Transfer Simulator</h2>
+
           <p style={styles.subtitle}>
             Evaluate proposed warehouse transfers before operational review.
             Simulations do not modify inventory or create transactions.
@@ -447,6 +540,8 @@ export default function InventoryTransferSimulator() {
                     setSourceWarehouseId(event.target.value);
                     setResult(null);
                     setError("");
+                    setAuditSavedId(null);
+                    setAuditError("");
                   }}
                 >
                   {warehouses.map((warehouse) => (
@@ -473,6 +568,8 @@ export default function InventoryTransferSimulator() {
                     setDestinationWarehouseId(event.target.value);
                     setResult(null);
                     setError("");
+                    setAuditSavedId(null);
+                    setAuditError("");
                   }}
                 >
                   {warehouses.map((warehouse) => (
@@ -502,6 +599,8 @@ export default function InventoryTransferSimulator() {
                     setQuantity(event.target.value);
                     setResult(null);
                     setError("");
+                    setAuditSavedId(null);
+                    setAuditError("");
                   }}
                   placeholder="Enter units"
                 />
@@ -511,6 +610,7 @@ export default function InventoryTransferSimulator() {
             {sourceWarehouse && destinationWarehouse && (
               <div style={{ ...styles.warning, marginTop: "15px" }}>
                 <strong>Current inventory snapshot</strong>
+
                 <div style={{ marginTop: "7px" }}>
                   Source available stock:{" "}
                   {formatNumber(sourceWarehouse.available_stock)} units
@@ -518,6 +618,7 @@ export default function InventoryTransferSimulator() {
                   Safe transferable surplus:{" "}
                   {formatNumber(sourceWarehouse.transferable_surplus)} units
                 </div>
+
                 <div>
                   Destination available stock:{" "}
                   {formatNumber(destinationWarehouse.available_stock)} units
@@ -555,11 +656,7 @@ export default function InventoryTransferSimulator() {
 
       {result && (
         <section style={styles.panel}>
-          <div
-            style={
-              result.feasible ? styles.success : styles.danger
-            }
-          >
+          <div style={result.feasible ? styles.success : styles.danger}>
             <strong style={{ fontSize: "16px" }}>
               {result.feasible
                 ? "Transfer is feasible"
@@ -588,18 +685,22 @@ export default function InventoryTransferSimulator() {
               label="Available stock before"
               value={`${formatNumber(result.donor_available_stock_before)} units`}
             />
+
             <Metric
               label="Protected stock"
               value={`${formatNumber(result.donor_protected_stock)} units`}
             />
+
             <Metric
               label="Transferable surplus"
               value={`${formatNumber(result.donor_transferable_surplus)} units`}
             />
+
             <Metric
               label="Available stock after"
               value={`${formatNumber(result.donor_available_stock_after)} units`}
             />
+
             <Metric
               label="Protected stock shortfall"
               value={`${formatNumber(result.donor_protected_stock_shortfall)} units`}
@@ -615,18 +716,22 @@ export default function InventoryTransferSimulator() {
               label="Available stock before"
               value={`${formatNumber(result.recipient_available_stock_before)} units`}
             />
+
             <Metric
               label="Dependable incoming stock"
               value={`${formatNumber(result.recipient_dependable_incoming_stock)} units`}
             />
+
             <Metric
               label="Original shortage"
               value={`${formatNumber(result.recipient_original_shortage)} units`}
             />
+
             <Metric
               label="Available stock after"
               value={`${formatNumber(result.recipient_available_stock_after)} units`}
             />
+
             <Metric
               label="Remaining shortage"
               value={`${formatNumber(result.recipient_remaining_shortage)} units`}
@@ -642,11 +747,13 @@ export default function InventoryTransferSimulator() {
               label="Proposed quantity"
               value={`${formatNumber(result.proposed_quantity)} units`}
             />
+
             <Metric
               label="Estimated inventory value"
               value={formatCurrency(result.estimated_transfer_inventory_value)}
               description="Inventory value only, not transport cost."
             />
+
             <Metric
               label="Planning inventory position after"
               value={`${formatNumber(result.recipient_planning_inventory_position_after)} units`}
@@ -675,11 +782,46 @@ export default function InventoryTransferSimulator() {
 
           <div style={{ ...styles.warning, marginTop: "18px" }}>
             <strong>Read-only simulation</strong>
+
             <div style={{ marginTop: "5px" }}>
               This result is a decision-support calculation only. It does not
               execute a warehouse transfer, update stock, or create a purchase
               order. Operational approval and execution remain separate.
             </div>
+          </div>
+
+          {/* Decision audit save action */}
+          <div style={{ marginTop: "18px" }}>
+            <button
+              type="button"
+              style={{
+                ...styles.primaryButton,
+                ...(savingAudit || auditSavedId !== null
+                  ? styles.disabledButton
+                  : {}),
+              }}
+              disabled={savingAudit || auditSavedId !== null}
+              onClick={() => void handleSaveDecisionAudit()}
+            >
+              {savingAudit
+                ? "Saving decision record..."
+                : auditSavedId !== null
+                  ? "Decision record saved"
+                  : "Save Decision Record"}
+            </button>
+
+            {auditSavedId !== null && (
+              <div style={{ ...styles.success, marginTop: "12px" }}>
+                Decision record #{auditSavedId} saved successfully. Its status
+                is pending manager review. No inventory was changed.
+              </div>
+            )}
+
+            {auditError && (
+              <div style={{ ...styles.error, marginTop: "12px" }}>
+                {auditError}
+              </div>
+            )}
           </div>
         </section>
       )}

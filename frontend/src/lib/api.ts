@@ -10,6 +10,8 @@ import type {
   InventoryNetworkOptimizationResponse,
   InventoryResponse,
   RecoveryResponse,
+  DecisionAuditCreatePayload,
+  DecisionAudit,
   ReplenishmentResponse,
   ShipmentResponse,
   SupplierResponse,
@@ -181,6 +183,14 @@ export const reviewDecisionAudit = (
     });
   }
 
+
+export const createDecisionAudit = (
+  payload: DecisionAuditCreatePayload,
+) =>
+  apiPost<DecisionAudit>(
+    "/audits",
+    payload,
+  );
 
   // ============================================
 // INVENTORY NETWORK OPTIMIZATION API

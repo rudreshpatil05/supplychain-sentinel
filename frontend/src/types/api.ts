@@ -698,6 +698,17 @@ export interface DecisionAuditReviewPayload {
   review_notes?: string | null;
 }
 
+export interface DecisionAuditCreatePayload {
+  decision_type: string;
+  entity_type: string;
+  entity_id: string;
+  recommendation: string;
+  evidence: DecisionAuditEvidence[];
+  assumptions: string[];
+}
+
+
+
 
 // ============================================
 // INVENTORY NETWORK OPTIMIZATION
