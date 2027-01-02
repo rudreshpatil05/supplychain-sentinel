@@ -14,6 +14,7 @@ import type {
   DecisionAudit,
   ReplenishmentResponse,
   ShipmentResponse,
+  SupplierRiskIntelligenceResponse,
   SupplierResponse,
   InventoryTransferSimulationRequest,
   InventoryTransferSimulationResponse,
@@ -116,6 +117,8 @@ export const getReplenishmentRecommendations = () =>
 export const getSupplierPerformance = () =>
   apiGet<SupplierResponse>("/suppliers/performance");
 
+export const getSupplierRiskIntelligence = () =>
+  apiGet<SupplierRiskIntelligenceResponse>("/suppliers/risk");
 // ============================================
 // DEMAND ANALYSIS API
 // ============================================

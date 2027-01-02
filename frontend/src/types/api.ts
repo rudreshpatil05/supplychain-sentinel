@@ -851,3 +851,60 @@ export interface InventoryTransferSimulationResponse {
   assumptions: string[];
   evidence: string[];
 }
+
+export type SupplierRiskLevel = "Critical" | "High" | "Medium" | "Low";
+
+export interface SupplierRiskComponentScores {
+  baseline_reliability_risk: number;
+  late_delivery_risk: number;
+  overdue_shipment_risk: number;
+}
+
+export interface SupplierRiskWeights {
+  baseline_reliability_risk: number;
+  late_delivery_risk: number;
+  overdue_shipment_risk: number;
+}
+
+export interface SupplierRiskDeliveryMetrics {
+  baseline_reliability_score: number;
+  total_purchase_orders: number;
+  orders_without_shipment: number;
+  completed_deliveries: number;
+  on_time_deliveries: number;
+  late_deliveries: number;
+  on_time_delivery_rate: number | null;
+  average_delay_days: number | null;
+  open_shipments: number;
+  overdue_open_shipments: number;
+}
+
+export interface SupplierRiskEvidence {
+  evidence_level: string;
+  evidence_confidence: number;
+  delivery_evidence_available: boolean;
+}
+
+export interface SupplierRiskRecord {
+  supplier_id: number;
+  supplier_code: string;
+  supplier_name: string;
+  risk_score: number;
+  risk_level: SupplierRiskLevel;
+  recommended_action: string;
+  component_scores: SupplierRiskComponentScores;
+  weights: SupplierRiskWeights;
+  delivery_metrics: SupplierRiskDeliveryMetrics;
+  evidence: SupplierRiskEvidence;
+  risk_reasons: string[];
+}
+
+export interface SupplierRiskIntelligenceResponse {
+  total_suppliers: number;
+  risk_level_summary: Record<SupplierRiskLevel, number>;
+  suppliers_needing_attention: number;
+  scoring_method: string;
+  weights: SupplierRiskWeights;
+  read_only: boolean;
+  data: SupplierRiskRecord[];
+}
